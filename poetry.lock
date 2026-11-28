@@ -3050,14 +3050,14 @@ files = [
 
 [[package]]
 name = "mutmut"
-version = "3.8.1"
+version = "3.9.0"
 description = "mutation testing for Python 3"
 optional = false
 python-versions = ">=3.10"
 groups = ["dev"]
 files = [
-    {file = "mutmut-3.8.1-py3-none-any.whl", hash = "sha256:e424d72c0557b6a52a721d9b71e2d18eb9590af746db0bbad50b71e8d4d8ed78"},
-    {file = "mutmut-3.8.1.tar.gz", hash = "sha256:9fb7cfc23caabff22a938e33b8d34317f5fa79b1deab82642cd5e014f3f400aa"},
+    {file = "mutmut-3.9.0-py3-none-any.whl", hash = "sha256:4b6158a61fea77886dd9d1e879c33d7f9afdc2ea6058091f8acdd23a71cc2bea"},
+    {file = "mutmut-3.9.0.tar.gz", hash = "sha256:2edf21298646f088d86f516b81514aa3da4f58eacd85750fba73b362daeaa64e"},
 ]
 
 [package.dependencies]
