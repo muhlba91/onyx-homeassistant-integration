@@ -224,7 +224,8 @@ The project uses [ruff](https://github.com/astral-sh/ruff) for automated code li
 poetry run pre-commit install
 ```
 
-<!-- markdownlint-disable-next-line MD029 -- numbering restarts after the code block -->
+<!-- numbering restarts after the code block -->
+<!-- markdownlint-disable-next-line MD029 -->
 3) Run ruff:
 
 ```bash
