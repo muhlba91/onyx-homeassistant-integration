@@ -9,4 +9,4 @@ python = "3.14.10"
 uv = "0.13.5"
 actionlint = "1.7.12"
 "pipx:poetry" = { version = "2.4.1", python = "3.14" }
-rumdl = "v0.3.11"
+rumdl = "v0.4.0"
