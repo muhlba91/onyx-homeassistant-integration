@@ -4,7 +4,7 @@
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/muhlba91/onyx-homeassistant-integration/release.yml?style=for-the-badge)](https://github.com/muhlba91/onyx-homeassistant-integration/actions/workflows/release.yml)
 [![Coverage](https://img.shields.io/coveralls/github/muhlba91/onyx-homeassistant-integration?style=for-the-badge)](https://github.com/muhlba91/onyx-homeassistant-integration/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/muhlba91/onyx-homeassistant-integration/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/muhlba91/onyx-homeassistant-integration)
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge)](https://github.com/custom-components/hacs)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-orange.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
 [![All contributors](https://img.shields.io/github/all-contributors/muhlba91/onyx-homeassistant-integration?color=ee8449&style=for-the-badge)](#contributors)
 <!-- sized badge: markdown image syntax cannot set width and height -->
 <!-- markdownlint-disable-next-line MD033 -->
@@ -54,9 +54,10 @@ detected automatically; the integration reloads to add their entities.
 
 ## Installation
 
-I recommend installation through [HACS](https://hacs.xyz/):
+Install the integration through the [Marketplace](https://www.home-assistant.io/integrations/marketplace/),
+which requires Home Assistant 2026.12.0 or newer:
 
-- Ensure HACS is installed.
+- Open **Settings > Marketplace**.
 - Search for and install the `Hella ONYX.CENTER` integration.
 
 ### Releases / Versions
@@ -188,7 +189,7 @@ a backup of it.
 
 ## Development
 
-Tool versions (Python, uv, Poetry) are managed with [mise](https://mise.jdx.dev): run `mise trust` and `mise install` once. The project uses [poetry](https://poetry.eustace.io/); to install all dependencies and the build environment, run:
+Tool versions (Python, uv, Poetry) are managed with [mise](https://mise.jdx.dev): run `mise trust` and `mise install` once. The project uses [poetry](https://python-poetry.org/); to install all dependencies and the build environment, run:
 
 ```bash
 poetry install
@@ -254,12 +255,12 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
 <table>
   <tbody>
     <tr>
-      <td align="center" valign="top" width="14.28%"><a href="https://muehlbachler.io/"><img src="https://avatars.githubusercontent.com/u/653739?v=4?s=100" width="100px;" alt="Daniel Mühlbachler-Pietrzykowski"/><br /><sub><b>Daniel Mühlbachler-Pietrzykowski</b></sub></a><br /><a href="#maintenance-muhlba91" title="Maintenance">🚧</a> <a href="https://github.com/muhlba91/pulumi-proxmoxve/commits?author=muhlba91" title="Code">💻</a> <a href="https://github.com/muhlba91/pulumi-proxmoxve/commits?author=muhlba91" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://muehlbachler.io/"><img src="https://avatars.githubusercontent.com/u/653739?v=4?s=100" width="100px;" alt="Daniel Mühlbachler-Pietrzykowski"/><br /><sub><b>Daniel Mühlbachler-Pietrzykowski</b></sub></a><br /><a href="#maintenance-muhlba91" title="Maintenance">🚧</a> <a href="https://github.com/muhlba91/onyx-homeassistant-integration/commits?author=muhlba91" title="Code">💻</a> <a href="https://github.com/muhlba91/onyx-homeassistant-integration/commits?author=muhlba91" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/mrogin-technic"><img src="https://avatars.githubusercontent.com/u/20296380?v=4?s=100" width="100px;" alt="mrogin-technic"/><br /><sub><b>mrogin-technic</b></sub></a><br /><a href="#ideas-mrogin-technic" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Jibberchris"><img src="https://avatars.githubusercontent.com/u/121609026?v=4?s=100" width="100px;" alt="Chris Jibber"/><br /><sub><b>Chris Jibber</b></sub></a><br /><a href="#ideas-Jibberchris" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/clostermannshof"><img src="https://avatars.githubusercontent.com/u/151548723?v=4?s=100" width="100px;" alt="Fabian"/><br /><sub><b>Fabian</b></sub></a><br /><a href="#ideas-clostermannshof" title="Ideas, Planning, & Feedback">🤔</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/tbarth64"><img src="https://avatars.githubusercontent.com/u/79904446?v=4?s=100" width="100px;" alt="tbarth64"/><br /><sub><b>tbarth64</b></sub></a><br /><a href="#ideas-tbarth64" title="Ideas, Planning, & Feedback">🤔</a> <a href="https://github.com/muhlba91/pulumi-proxmoxve/issues?q=author%3Atbarth64" title="Bug reports">🐛</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/robertweitl"><img src="https://avatars.githubusercontent.com/u/121123263?v=4?s=100" width="100px;" alt="Robert Weitlaner"/><br /><sub><b>Robert Weitlaner</b></sub></a><br /><a href="https://github.com/muhlba91/pulumi-proxmoxve/commits?author=robertweitl" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/tbarth64"><img src="https://avatars.githubusercontent.com/u/79904446?v=4?s=100" width="100px;" alt="tbarth64"/><br /><sub><b>tbarth64</b></sub></a><br /><a href="#ideas-tbarth64" title="Ideas, Planning, & Feedback">🤔</a> <a href="https://github.com/muhlba91/onyx-homeassistant-integration/issues?q=author%3Atbarth64" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/robertweitl"><img src="https://avatars.githubusercontent.com/u/121123263?v=4?s=100" width="100px;" alt="Robert Weitlaner"/><br /><sub><b>Robert Weitlaner</b></sub></a><br /><a href="https://github.com/muhlba91/onyx-homeassistant-integration/commits?author=robertweitl" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
@@ -274,7 +275,7 @@ To add a contributor, run `npx all-contributors-cli add <username> <contribution
 
 ## Supporting
 
-If you enjoy the application and want to support my efforts, please feel free to buy me a coffe. :)
+If you enjoy the application and want to support my efforts, please feel free to buy me a coffee. :)
 
 <!-- sized badge: markdown image syntax cannot set width and height -->
 <!-- markdownlint-disable-next-line MD033 -->
