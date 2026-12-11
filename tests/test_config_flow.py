@@ -11,7 +11,7 @@ from homeassistant.const import (
     CONF_SCAN_INTERVAL,
 )
 from onyx_client.enum.verify_result import VerifyResult
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hella_onyx.config_flow import (
     OnyxFlowHandler,
@@ -1041,10 +1041,6 @@ class TestGetOptionsSchema:
 
 class TestReauthRealHass:
     """Reauth through a real flow manager."""
-
-    @pytest.fixture(autouse=True)
-    def _setup(self, enable_custom_integrations):
-        """Make the custom integration loadable."""
 
     async def _start(self, hass, options):
         entry = MockConfigEntry(

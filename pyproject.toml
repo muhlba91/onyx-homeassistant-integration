@@ -31,15 +31,16 @@ coverage = { extras = ["toml"], version = "^7.0.0" }
 pre-commit = "^4.0.0"
 pytest-asyncio = "^1.0.0"
 aioresponses = "^0.7.4"
-homeassistant = "^2026.10.0-beta.0"
 ruff = "^0.17.0"
-pytest-homeassistant-custom-component = "^0.13.289"
+pytest-homeassistant = "^2026.12.0"
 mutmut = "^3.7.0"
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "--strict-markers --cov=custom_components"
+addopts = "-p no:respx --strict-markers --cov=custom_components"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
 testpaths = ["tests"]
 norecursedirs = [".git"]
 filterwarnings = ["ignore:.*asyncio.get_event_loop_policy.*:DeprecationWarning"]
