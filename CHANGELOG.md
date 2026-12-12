@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [14.1.1](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v14.1.0...v14.1.1) (2026-12-12)
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency rumdl to v0.4.2 ([0e259c4](https://github.com/muhlba91/onyx-homeassistant-integration/commit/0e259c4953102ff1f55799cb97a425d58218fdff))
+
 ## [14.1.0](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v14.0.1...v14.1.0) (2026-12-11)
 
 
