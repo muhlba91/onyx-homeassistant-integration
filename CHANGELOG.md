@@ -1,6 +1,21 @@
 # Changelog
 
 
+## [14.1.1](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v14.1.0...v14.1.1) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency ruff to v0.17.8 ([ad02e3f](https://github.com/muhlba91/onyx-homeassistant-integration/commit/ad02e3f28c98a36abcc50a986a055240bff3fa1b))
+* **deps:** update dependency rumdl to v0.4.2 ([0e259c4](https://github.com/muhlba91/onyx-homeassistant-integration/commit/0e259c4953102ff1f55799cb97a425d58218fdff))
+* **deps:** update github/codeql-action action to v4.39.7 ([e8feed3](https://github.com/muhlba91/onyx-homeassistant-integration/commit/e8feed3abd6376787fba8f6641cb0162501a3693))
+* **deps:** update googleapis/release-please-action digest to 27f1e90 ([fc9714c](https://github.com/muhlba91/onyx-homeassistant-integration/commit/fc9714ca4c2ab503dea9f65ef3f4fe306c7ce479))
+* **deps:** update googleapis/release-please-action digest to 551209b ([02c4d14](https://github.com/muhlba91/onyx-homeassistant-integration/commit/02c4d145f36ca22085c5c18deb17126a56c82faa))
+* **deps:** update jdx/mise-action action to v5.6.1 ([f431608](https://github.com/muhlba91/onyx-homeassistant-integration/commit/f431608d83c107fd5c21f0fb9a74a01a42c252b9))
+* **deps:** update jdx/mise-action action to v5.6.2 ([e66c775](https://github.com/muhlba91/onyx-homeassistant-integration/commit/e66c77504fbe5b4b55919f8f9f6ad214f54bb508))
+* **deps:** update pre-commit hook astral-sh/ruff-pre-commit to v0.17.8 ([e0a9cc8](https://github.com/muhlba91/onyx-homeassistant-integration/commit/e0a9cc8bc90b335c6eee14f6a7e61617a7b6a1ab))
+* **deps:** update step-security/harden-runner action to v2.24.1 ([e52b599](https://github.com/muhlba91/onyx-homeassistant-integration/commit/e52b599651e6e7ad38ec30fd3c397cde76625ab4))
+
 ## [14.1.0](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v14.0.1...v14.1.0) (2026-12-11)
 
 
