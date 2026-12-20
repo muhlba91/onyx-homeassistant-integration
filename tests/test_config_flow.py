@@ -1,8 +1,11 @@
 """Test for the ONYX Config Flow."""
 
+import asyncio
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
+import voluptuous as vol
+from aiohttp import ClientConnectionError
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
 from homeassistant.const import (
     CONF_ACCESS_TOKEN,
@@ -10,7 +13,9 @@ from homeassistant.const import (
     CONF_FORCE_UPDATE,
     CONF_SCAN_INTERVAL,
 )
+from homeassistant.data_entry_flow import AbortFlow
 from onyx_client.enum.verify_result import VerifyResult
+from onyx_client.exception.invalid_configuration import InvalidConfigurationException
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hella_onyx.config_flow import (
@@ -44,28 +49,48 @@ from custom_components.hella_onyx.const import (
     MAX_DIM_DURATION,
     MAX_INTERPOLATION_FREQUENCY,
     MAX_MOVING_TIMEOUT,
+    MAX_SCAN_INTERVAL,
     MIN_ADDITIONAL_DELAY,
     MIN_CLOSED_TOLERANCE,
     MIN_DIM_DURATION,
     MIN_INTERPOLATION_FREQUENCY,
     MIN_MOVING_TIMEOUT,
+    MIN_SCAN_INTERVAL,
 )
 
 
+def _new_flow() -> OnyxFlowHandler:
+    flow = OnyxFlowHandler()
+    flow.hass = MagicMock()
+    flow.context = {"source": "user"}
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = MagicMock()
+    flow._async_abort_entries_match = MagicMock()
+    return flow
+
+
 class TestOnyxFlowHandler:
+    def test_flow_version_matches_migration(self):
+        assert OnyxFlowHandler.VERSION == 3
+        assert OnyxFlowHandler.MINOR_VERSION == 4
+
+    def test_async_get_options_flow(self):
+        entry = MagicMock()
+        assert isinstance(
+            OnyxFlowHandler.async_get_options_flow(entry), OnyxOptionsFlowHandler
+        )
+
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_without_data(
         self, mock_async_step_options, mock_async_show_form
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         assert config_flow._data == {}
         assert config_flow._options == {}
         assert config_flow._entry is None
-        config_flow.hass = MagicMock()
         await config_flow.async_step_user()
         assert mock_async_show_form.called
         assert not mock_async_step_options.called
@@ -81,108 +106,142 @@ class TestOnyxFlowHandler:
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
     @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
-    @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_with_data_exists(
         self,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
         mock_async_step_options,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
-        config_flow = OnyxFlowHandler()
-        await config_flow.async_step_user(
-            {
-                CONF_FINGERPRINT: "finger",
-                CONF_ACCESS_TOKEN: "token",
-            }
+        config_flow = _new_flow()
+        config_flow._abort_if_unique_id_configured.side_effect = AbortFlow(
+            "already_configured"
         )
-        assert mock_async_abort_entries_match.called
+        with pytest.raises(AbortFlow) as ex:
+            await config_flow.async_step_user(
+                {
+                    CONF_FINGERPRINT: "finger",
+                    CONF_ACCESS_TOKEN: "token",
+                }
+            )
+        assert ex.value.reason == "already_configured"
+        config_flow.async_set_unique_id.assert_awaited_once_with("finger")
         assert mock_async_verify_conn.called
-        assert mock_async_step_options.called
+        assert not mock_async_step_options.called
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_with_data_invalid_creds(
         self,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.UNAUTHORIZED
-
-        config_flow = OnyxFlowHandler()
-        await config_flow.async_step_user(
+        config_flow = _new_flow()
+        result = await config_flow.async_step_user(
             {
                 CONF_FINGERPRINT: "finger",
                 CONF_ACCESS_TOKEN: "token",
             }
         )
-        assert mock_async_verify_conn.called
         mock_async_verify_conn.assert_called_once_with("finger", "token", None)
-        assert not mock_async_abort_entries_match.called
+        assert not config_flow._abort_if_unique_id_configured.called
         assert not mock_async_step_options.called
         assert config_flow._data == {}
+        token_key = next(
+            k for k in result["data_schema"].schema if k == CONF_ACCESS_TOKEN
+        )
+        assert token_key.default is vol.UNDEFINED
+
+    @pytest.mark.parametrize(
+        "user_input",
+        [
+            {},
+            {CONF_FINGERPRINT: "  ", CONF_ACCESS_TOKEN: "token"},
+            {CONF_FINGERPRINT: "finger", CONF_ACCESS_TOKEN: "  "},
+            {CONF_CODE: "  "},
+        ],
+    )
+    @patch(
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
+    )
+    async def test_async_step_user_missing_credentials(
+        self, mock_async_verify_conn, user_input
+    ):
+        config_flow = _new_flow()
+        result = await config_flow.async_step_user(user_input)
+        assert result["type"] == "form"
+        assert result["errors"] == {"base": "missing_credentials"}
+        assert not mock_async_verify_conn.called
 
     @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
+    async def test_async_step_user_invalid_local_address(self, mock_async_verify_conn):
+        config_flow = _new_flow()
+        result = await config_flow.async_step_user(
+            {
+                CONF_FINGERPRINT: "finger",
+                CONF_ACCESS_TOKEN: "token",
+                CONF_LOCAL_ADDRESS: "https://192.168.1.1/api",
+            }
+        )
+        assert result["type"] == "form"
+        assert result["errors"] == {CONF_LOCAL_ADDRESS: "invalid_local_address"}
+        assert not mock_async_verify_conn.called
+        addr_key = next(
+            k for k in result["data_schema"].schema if k == CONF_LOCAL_ADDRESS
+        )
+        assert addr_key.description == {"suggested_value": "https://192.168.1.1/api"}
+
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_with_data(
         self,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
-
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         await config_flow.async_step_user(
             {
+                CONF_CODE: "  ",
                 CONF_FINGERPRINT: "finger",
                 CONF_ACCESS_TOKEN: "token",
             }
         )
-        assert mock_async_abort_entries_match.called
+        config_flow.async_set_unique_id.assert_awaited_once_with("finger")
+        assert config_flow._abort_if_unique_id_configured.called
+        assert config_flow._async_abort_entries_match.called
         assert mock_async_verify_conn.called
         assert mock_async_step_options.called
+        assert config_flow._data == {
+            CONF_FINGERPRINT: "finger",
+            CONF_ACCESS_TOKEN: "token",
+        }
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_empty_local_address_is_cloud(
         self,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         await config_flow.async_step_user(
             {
                 CONF_FINGERPRINT: "finger",
@@ -194,47 +253,38 @@ class TestOnyxFlowHandler:
         assert CONF_LOCAL_ADDRESS not in config_flow._options
 
     @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
-    @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
     async def test_async_step_user_with_data_and_local_address(
         self,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
-
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         await config_flow.async_step_user(
             {
                 CONF_FINGERPRINT: "finger",
                 CONF_ACCESS_TOKEN: "token",
-                CONF_LOCAL_ADDRESS: "localhost",
+                CONF_LOCAL_ADDRESS: "localhost:8443",
             }
         )
-        assert mock_async_abort_entries_match.called
-        mock_async_abort_entries_match.assert_called_once_with(
+        config_flow._async_abort_entries_match.assert_called_once_with(
             {CONF_FINGERPRINT: "finger"}
         )
-        assert mock_async_verify_conn.called
-        mock_async_verify_conn.assert_called_once_with("finger", "token", "localhost")
+        mock_async_verify_conn.assert_called_once_with(
+            "finger", "token", "localhost:8443"
+        )
         assert mock_async_step_options.called
         assert config_flow._data == {
             CONF_FINGERPRINT: "finger",
             CONF_ACCESS_TOKEN: "token",
         }
-        assert config_flow._options[CONF_LOCAL_ADDRESS] == "localhost"
+        assert config_flow._options[CONF_LOCAL_ADDRESS] == "localhost:8443"
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
@@ -242,13 +292,11 @@ class TestOnyxFlowHandler:
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
     @patch("custom_components.hella_onyx.config_flow.authorize")
-    @pytest.mark.asyncio
     async def test_async_step_user_with_code(
         self,
         mock_authorize,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
         mock_auth_config = MagicMock()
@@ -256,14 +304,8 @@ class TestOnyxFlowHandler:
         mock_auth_config.access_token = "token"
         mock_authorize.return_value = mock_auth_config
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
-        await config_flow.async_step_user(
-            {
-                CONF_CODE: "code",
-            }
-        )
-        assert mock_async_abort_entries_match.called
+        config_flow = _new_flow()
+        await config_flow.async_step_user({CONF_CODE: "code"})
         assert mock_async_verify_conn.called
         assert mock_async_step_options.called
         mock_authorize.assert_called_once_with(
@@ -273,10 +315,8 @@ class TestOnyxFlowHandler:
         )
         assert config_flow._data[CONF_FINGERPRINT] == "finger"
         assert config_flow._data[CONF_ACCESS_TOKEN] == "token"
+        assert CONF_CODE not in config_flow._data
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
@@ -284,13 +324,11 @@ class TestOnyxFlowHandler:
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
     @patch("custom_components.hella_onyx.config_flow.authorize")
-    @pytest.mark.asyncio
     async def test_async_step_user_with_code_and_local_address(
         self,
         mock_authorize,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
         mock_auth_config = MagicMock()
@@ -298,24 +336,19 @@ class TestOnyxFlowHandler:
         mock_auth_config.access_token = "token"
         mock_authorize.return_value = mock_auth_config
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+        config_flow = _new_flow()
         await config_flow.async_step_user(
             {
                 CONF_CODE: "code",
                 CONF_LOCAL_ADDRESS: "localhost",
             }
         )
-        assert mock_async_abort_entries_match.called
         assert mock_async_verify_conn.called
         assert mock_async_step_options.called
         assert config_flow._data[CONF_FINGERPRINT] == "finger"
         assert config_flow._data[CONF_ACCESS_TOKEN] == "token"
         assert CONF_CODE not in config_flow._data
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
@@ -324,118 +357,152 @@ class TestOnyxFlowHandler:
     )
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
     @patch("custom_components.hella_onyx.config_flow.authorize")
-    @pytest.mark.asyncio
     async def test_async_step_user_with_invalid_code(
         self,
         mock_authorize,
         mock_async_show_form,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
         mock_async_verify_conn.return_value = VerifyResult.OK
         mock_authorize.return_value = None
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
-        await config_flow.async_step_user(
-            {
-                CONF_CODE: "code",
-            }
-        )
-        assert not mock_async_abort_entries_match.called
+        config_flow = _new_flow()
+        await config_flow.async_step_user({CONF_CODE: "code"})
         assert not mock_async_verify_conn.called
         assert not mock_async_step_options.called
         assert mock_async_show_form.called
         _, kwargs = mock_async_show_form.call_args
         assert kwargs["errors"] == {CONF_CODE: "invalid_code"}
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
+    @patch("custom_components.hella_onyx.config_flow.authorize")
+    async def test_async_step_user_authorize_timeout(self, mock_authorize):
+        async def hang(*_args, **_kwargs):
+            await asyncio.Event().wait()
+
+        mock_authorize.side_effect = hang
+        config_flow = _new_flow()
+        async with asyncio.timeout(2):
+            with patch("custom_components.hella_onyx.config_flow.VERIFY_TIMEOUT", 0.01):
+                result = await config_flow.async_step_user({CONF_CODE: "code"})
+        assert result["type"] == "form"
+        assert result["errors"] == {"base": "cannot_connect"}
+
+    @patch("custom_components.hella_onyx.config_flow.create")
+    async def test_async_verify_conn_timeout(self, mock_create):
+        async def hang():
+            await asyncio.Event().wait()
+
+        mock_client = MagicMock()
+        mock_client.verify = hang
+        mock_create.return_value = mock_client
+        config_flow = _new_flow()
+        async with asyncio.timeout(2):
+            with (
+                patch("custom_components.hella_onyx.config_flow.VERIFY_TIMEOUT", 0.01),
+                pytest.raises(TimeoutError),
+            ):
+                await config_flow._async_verify_conn("finger", "token", None)
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (
+                InvalidConfigurationException("INVALID_LOCAL_ADDRESS"),
+                {CONF_LOCAL_ADDRESS: "invalid_local_address"},
+            ),
+            (ClientConnectionError("down"), {"base": "cannot_connect"}),
+            (TimeoutError(), {"base": "cannot_connect"}),
+            (ValueError("bad"), {"base": "unknown"}),
+        ],
     )
+    @patch("custom_components.hella_onyx.config_flow.authorize")
+    async def test_async_step_user_authorize_exceptions(
+        self, mock_authorize, exc, expected
+    ):
+        mock_authorize.side_effect = exc
+        config_flow = _new_flow()
+        result = await config_flow.async_step_user({CONF_CODE: "code"})
+        assert result["type"] == "form"
+        assert result["errors"] == expected
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (
+                InvalidConfigurationException("INVALID_LOCAL_ADDRESS"),
+                {CONF_LOCAL_ADDRESS: "invalid_local_address"},
+            ),
+            (
+                InvalidConfigurationException("INVALID_ACCESS_TOKEN"),
+                {"base": "invalid_auth"},
+            ),
+            (ClientConnectionError("down"), {"base": "cannot_connect"}),
+            (TimeoutError(), {"base": "cannot_connect"}),
+            (ValueError("bad"), {"base": "unknown"}),
+        ],
+    )
+    @patch(
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
+    )
+    async def test_async_step_user_verify_exceptions(
+        self, mock_async_verify_conn, exc, expected
+    ):
+        mock_async_verify_conn.side_effect = exc
+        config_flow = _new_flow()
+        result = await config_flow.async_step_user(
+            {CONF_FINGERPRINT: "finger", CONF_ACCESS_TOKEN: "token"}
+        )
+        assert result["type"] == "form"
+        assert result["errors"] == expected
+
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
     )
-    @pytest.mark.asyncio
-    async def test_async_step_user_with_entry(
-        self,
-        mock_async_step_options,
-        mock_async_verify_conn,
-        mock_async_abort_entries_match,
-    ):
-        mock_async_verify_conn.return_value = VerifyResult.OK
-
-        config_flow = OnyxFlowHandler()
-        config_flow._entry = ConfigEntry(
-            version=2,
-            minor_version=1,
-            domain="ONYX",
-            title="finger",
-            data={},
-            source="",
-            unique_id="onyx",
-            options={},
-            discovery_keys={},
-            subentries_data={},
-        )
-        config_flow.hass = MagicMock()
-        await config_flow.async_step_user(
-            {
-                CONF_FINGERPRINT: "finger",
-                CONF_ACCESS_TOKEN: "token",
-            }
-        )
-        assert not mock_async_abort_entries_match.called
-        assert config_flow.hass.config_entries.async_update_entry.called
-        assert mock_async_verify_conn.called
-        assert not mock_async_step_options.called
-
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_options"
-    )
-    @pytest.mark.asyncio
     async def test_async_step_user_with_entry_no_data(
         self,
         mock_async_step_options,
-        mock_async_abort_entries_match,
+        mock_async_verify_conn,
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._entry = ConfigEntry(
-            version=2,
-            minor_version=1,
-            domain="ONYX",
+            version=3,
+            minor_version=4,
+            domain=DOMAIN,
             title="finger",
-            data={},
-            source="",
-            unique_id="onyx",
-            options={},
+            data={CONF_FINGERPRINT: "finger", CONF_ACCESS_TOKEN: "secret"},
+            source="user",
+            unique_id="finger",
+            options={CONF_LOCAL_ADDRESS: "10.0.0.1"},
             discovery_keys={},
             subentries_data={},
         )
-        await config_flow.async_step_user()
-        assert not mock_async_abort_entries_match.called
+        result = await config_flow.async_step_user()
+        assert not mock_async_verify_conn.called
         assert not mock_async_step_options.called
+        schema_keys = {k.schema: k for k in result["data_schema"].schema}
+        assert schema_keys[CONF_FINGERPRINT].default() == "finger"
+        assert schema_keys[CONF_ACCESS_TOKEN].default is vol.UNDEFINED
+        assert schema_keys[CONF_LOCAL_ADDRESS].description == {
+            "suggested_value": "10.0.0.1"
+        }
 
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
     )
-    @pytest.mark.asyncio
     async def test_async_step_options_without_data(
-        self, mock_async_create_entry, mock_async_step_options
+        self, mock_async_create_entry, mock_async_show_form
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._options = {CONF_LOCAL_ADDRESS: "192.168.1.99"}
         await config_flow.async_step_options(None)
         assert not mock_async_create_entry.called
-        assert mock_async_step_options.called
-        kwargs = mock_async_step_options.call_args.kwargs
+        assert mock_async_show_form.called
+        kwargs = mock_async_show_form.call_args.kwargs
         assert kwargs["step_id"] == "options"
         schema_keys = {k.schema: k for k in kwargs["data_schema"].schema}
         assert CONF_SCAN_INTERVAL in schema_keys
@@ -455,11 +522,10 @@ class TestOnyxFlowHandler:
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
     )
-    @pytest.mark.asyncio
     async def test_async_step_options_empty_local_address(
         self, mock_async_create_entry
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._data = {CONF_FINGERPRINT: "finger"}
         await config_flow.async_step_options(
             {
@@ -470,21 +536,32 @@ class TestOnyxFlowHandler:
                 CONF_ADDITIONAL_DELAY: 1000,
                 CONF_CLOSED_TOLERANCE: 3,
                 CONF_MOVING_TIMEOUT: 180,
-                CONF_INTERPOLATION_FREQUENCY: 5000,
+                CONF_INTERPOLATION_FREQUENCY: 5,
             }
         )
         options = mock_async_create_entry.call_args.kwargs["options"]
         assert CONF_LOCAL_ADDRESS not in options
 
+    async def test_async_step_options_invalid_local_address(self):
+        config_flow = _new_flow()
+        config_flow._data = {CONF_FINGERPRINT: "finger"}
+        result = await config_flow.async_step_options(
+            {
+                CONF_LOCAL_ADDRESS: "https://192.168.1.1",
+                CONF_SCAN_INTERVAL: 60,
+            }
+        )
+        assert result["type"] == "form"
+        assert result["errors"] == {CONF_LOCAL_ADDRESS: "invalid_local_address"}
+
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
     )
-    @pytest.mark.asyncio
     async def test_async_step_options_with_data(
-        self, mock_async_create_entry, mock_async_step_options
+        self, mock_async_create_entry, mock_async_show_form
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._data = {CONF_FINGERPRINT: "finger"}
         await config_flow.async_step_options(
             {
@@ -495,11 +572,11 @@ class TestOnyxFlowHandler:
                 CONF_ADDITIONAL_DELAY: 1000,
                 CONF_CLOSED_TOLERANCE: 3,
                 CONF_MOVING_TIMEOUT: 180,
-                CONF_INTERPOLATION_FREQUENCY: 5000,
+                CONF_INTERPOLATION_FREQUENCY: 5,
             }
         )
         assert mock_async_create_entry.called
-        assert not mock_async_step_options.called
+        assert not mock_async_show_form.called
         entry_kwargs = mock_async_create_entry.call_args.kwargs
         assert entry_kwargs["title"] == "finger"
         assert entry_kwargs["data"] == {CONF_FINGERPRINT: "finger"}
@@ -510,18 +587,17 @@ class TestOnyxFlowHandler:
         assert entry_kwargs["options"][CONF_CLOSED_TOLERANCE] == 3
         assert entry_kwargs["options"][CONF_MOVING_TIMEOUT] == 180
         assert CONF_FORCE_UPDATE not in entry_kwargs["options"]
-        assert entry_kwargs["options"][CONF_INTERPOLATION_FREQUENCY] == 5000
+        assert entry_kwargs["options"][CONF_INTERPOLATION_FREQUENCY] == 5
         assert CONF_LOCAL_ADDRESS not in entry_kwargs["options"]
 
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
     )
-    @pytest.mark.asyncio
     async def test_async_step_options_with_data_and_local_address(
-        self, mock_async_create_entry, mock_async_step_options
+        self, mock_async_create_entry, mock_async_show_form
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._data = {CONF_FINGERPRINT: "finger"}
         await config_flow.async_step_options(
             {
@@ -532,11 +608,11 @@ class TestOnyxFlowHandler:
                 CONF_ADDITIONAL_DELAY: 1000,
                 CONF_CLOSED_TOLERANCE: 3,
                 CONF_MOVING_TIMEOUT: 180,
-                CONF_INTERPOLATION_FREQUENCY: 5000,
+                CONF_INTERPOLATION_FREQUENCY: 5,
             }
         )
         assert mock_async_create_entry.called
-        assert not mock_async_step_options.called
+        assert not mock_async_show_form.called
         entry_kwargs = mock_async_create_entry.call_args.kwargs
         assert entry_kwargs["title"] == "finger"
         assert entry_kwargs["data"] == {CONF_FINGERPRINT: "finger"}
@@ -545,118 +621,61 @@ class TestOnyxFlowHandler:
         assert CONF_FORCE_UPDATE not in entry_kwargs["options"]
 
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_user")
-    @pytest.mark.asyncio
     async def test_async_step_reauth(self, mock_async_step_user):
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
-        config_flow.context = {"entry_id": "finger"}
+        config_flow = _new_flow()
+        config_flow.context = {"source": SOURCE_REAUTH, "entry_id": "finger"}
         await config_flow.async_step_reauth({})
         assert mock_async_step_user.called
-        config_flow.hass.config_entries.async_get_entry.assert_called_once_with(
+        config_flow.hass.config_entries.async_get_known_entry.assert_called_once_with(
             "finger"
         )
         assert (
             config_flow._entry
-            == config_flow.hass.config_entries.async_get_entry.return_value
-        )
-
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
-    )
-    @pytest.mark.asyncio
-    async def test_async_step_user_reauth_updates_entry_and_aborts(
-        self,
-        mock_async_verify_conn,
-    ):
-        mock_async_verify_conn.return_value = VerifyResult.OK
-        config_flow = OnyxFlowHandler()
-        mock_entry = MagicMock()
-        mock_entry.entry_id = "entry_123"
-        config_flow.hass = MagicMock()
-        config_flow._entry = mock_entry
-        config_flow.context = {"entry_id": "entry_123"}
-
-        result = await config_flow.async_step_user(
-            {
-                CONF_FINGERPRINT: "new_fp",
-                CONF_ACCESS_TOKEN: "new_tok",
-                CONF_LOCAL_ADDRESS: "192.168.1.5",
-            }
-        )
-        assert result["type"] == "abort"
-        assert result["reason"] == "reauth_successful"
-        config_flow.hass.config_entries.async_update_entry.assert_called_once_with(
-            mock_entry,
-            data={CONF_FINGERPRINT: "new_fp", CONF_ACCESS_TOKEN: "new_tok"},
-            options={CONF_LOCAL_ADDRESS: "192.168.1.5"},
-        )
-        config_flow.hass.async_create_task.assert_called_once()
-        config_flow.hass.config_entries.async_reload.assert_called_once_with(
-            "entry_123"
+            == config_flow.hass.config_entries.async_get_known_entry.return_value
         )
 
     @patch("onyx_client.client.OnyxClient.verify")
-    @pytest.mark.asyncio
-    async def test_async_verify_conn(
-        self,
-        mock_verify,
-    ):
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+    async def test_async_verify_conn(self, mock_verify):
+        config_flow = _new_flow()
         await config_flow._async_verify_conn("finger", "token", None)
         assert mock_verify.called
 
     @patch("onyx_client.client.OnyxClient.verify")
-    @pytest.mark.asyncio
-    async def test_async_verify_conn_local_address(
-        self,
-        mock_verify,
-    ):
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+    async def test_async_verify_conn_local_address(self, mock_verify):
+        config_flow = _new_flow()
         await config_flow._async_verify_conn("finger", "token", "192.168.1.1")
         assert mock_verify.called
 
     @patch("custom_components.hella_onyx.config_flow.create")
-    @pytest.mark.asyncio
     async def test_async_verify_conn_passes_fingerprint_not_none(self, mock_create):
-        """Mutmut: fingerprint=fingerprint -> fingerprint=None."""
         mock_client = MagicMock()
-        mock_client.verify = AsyncMock(return_value=True)
+        mock_client.verify = AsyncMock(return_value=VerifyResult.OK)
         mock_create.return_value = mock_client
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+        config_flow = _new_flow()
         await config_flow._async_verify_conn("finger", "token", None)
 
         _, kwargs = mock_create.call_args
         assert kwargs["fingerprint"] == "finger"
-        assert kwargs["fingerprint"] is not None
 
     @patch("custom_components.hella_onyx.config_flow.async_get_clientsession")
     @patch("custom_components.hella_onyx.config_flow.create")
-    @pytest.mark.asyncio
-    async def test_async_verify_conn_passes_client_session_not_none(
+    async def test_async_verify_conn_uses_verified_client_session(
         self, mock_create, mock_session
     ):
-        """Mutmut: client_session=... -> client_session=None."""
         mock_client = MagicMock()
-        mock_client.verify = AsyncMock(return_value=True)
+        mock_client.verify = AsyncMock(return_value=VerifyResult.OK)
         mock_create.return_value = mock_client
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+        config_flow = _new_flow()
         await config_flow._async_verify_conn("finger", "token", "192.168.1.1")
 
-        mock_session.assert_called_once_with(config_flow.hass, False)
+        mock_session.assert_called_once_with(config_flow.hass)
         _, kwargs = mock_create.call_args
         assert kwargs["access_token"] == "token"
         assert kwargs["local_address"] == "192.168.1.1"
         assert kwargs["client_session"] == mock_session.return_value
 
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_abort_entries_match"
-    )
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
@@ -665,29 +684,25 @@ class TestOnyxFlowHandler:
     )
     @patch("custom_components.hella_onyx.config_flow.async_get_clientsession")
     @patch("custom_components.hella_onyx.config_flow.authorize")
-    @pytest.mark.asyncio
-    async def test_async_step_user_with_code_passes_client_session_not_none(
+    async def test_async_step_user_with_code_uses_verified_client_session(
         self,
         mock_authorize,
         mock_session,
         mock_async_step_options,
         mock_async_verify_conn,
-        mock_async_abort_entries_match,
     ):
-        """Mutmut: client_session=... -> client_session=None in authorize call."""
         mock_async_verify_conn.return_value = VerifyResult.OK
         mock_auth_config = MagicMock()
         mock_auth_config.fingerprint = "finger"
         mock_auth_config.access_token = "token"
         mock_authorize.return_value = mock_auth_config
 
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
+        config_flow = _new_flow()
         await config_flow.async_step_user(
             {CONF_CODE: "code", CONF_LOCAL_ADDRESS: "192.168.1.1"}
         )
 
-        mock_session.assert_called_with(config_flow.hass, False)
+        mock_session.assert_called_once_with(config_flow.hass)
         args, kwargs = mock_authorize.call_args
         assert args[0] == "code"
         assert kwargs["local_address"] == "192.168.1.1"
@@ -697,7 +712,6 @@ class TestOnyxFlowHandler:
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
     )
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
-    @pytest.mark.asyncio
     async def test_async_step_user_invalid_conn_sets_error_value(
         self,
         mock_async_show_form,
@@ -707,49 +721,45 @@ class TestOnyxFlowHandler:
             (VerifyResult.UNREACHABLE, "cannot_connect"),
             (VerifyResult.UNAUTHORIZED, "invalid_auth"),
             (VerifyResult.VERSION_UNSUPPORTED, "api_version_unsupported"),
+            ("unexpected", "unknown"),
         ):
             mock_async_verify_conn.return_value = result
 
-            config_flow = OnyxFlowHandler()
-            config_flow.hass = MagicMock()
+            config_flow = _new_flow()
             await config_flow.async_step_user(
                 {CONF_FINGERPRINT: "finger", CONF_ACCESS_TOKEN: "token"}
             )
             _, kwargs = mock_async_show_form.call_args
             assert kwargs["errors"] == {"base": error}
 
-    @pytest.mark.asyncio
-    async def test_async_step_options_initialises_options_as_dict(self):
-        """Mutmut: options = {} -> options = None — ensures dict is used."""
-
-        @patch(
-            "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form"
+    @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_show_form")
+    @patch(
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
+    )
+    async def test_async_step_options_initializes_options_as_dict(
+        self, mock_create, mock_show
+    ):
+        config_flow = _new_flow()
+        config_flow._data = {CONF_FINGERPRINT: "finger"}
+        await config_flow.async_step_options(
+            {
+                CONF_LOCAL_ADDRESS: None,
+                CONF_SCAN_INTERVAL: 60,
+                CONF_MIN_DIM_DURATION: 0,
+                CONF_MAX_DIM_DURATION: 2000,
+                CONF_ADDITIONAL_DELAY: 0,
+                CONF_CLOSED_TOLERANCE: 3,
+                CONF_MOVING_TIMEOUT: 180,
+                CONF_INTERPOLATION_FREQUENCY: 5000,
+            }
         )
-        @patch(
-            "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
+        assert mock_create.called
+        entry_kwargs = mock_create.call_args.kwargs
+        assert isinstance(entry_kwargs["options"], dict)
+        assert (
+            entry_kwargs["options"][CONF_INTERPOLATION_FREQUENCY]
+            == MAX_INTERPOLATION_FREQUENCY
         )
-        async def _run(mock_create, mock_show):
-            config_flow = OnyxFlowHandler()
-            config_flow._data = {CONF_FINGERPRINT: "finger"}
-            # Pass user_input with no local_address so options dict is populated
-            await config_flow.async_step_options(
-                {
-                    CONF_LOCAL_ADDRESS: None,
-                    CONF_SCAN_INTERVAL: 60,
-                    CONF_MIN_DIM_DURATION: 0,
-                    CONF_MAX_DIM_DURATION: 2000,
-                    CONF_ADDITIONAL_DELAY: 0,
-                    CONF_CLOSED_TOLERANCE: 3,
-                    CONF_MOVING_TIMEOUT: 180,
-                    CONF_INTERPOLATION_FREQUENCY: 5000,
-                }
-            )
-            assert mock_create.called
-            entry_kwargs = mock_create.call_args.kwargs
-            # options must be a dict, not None
-            assert isinstance(entry_kwargs["options"], dict)
-
-        await _run()
 
     @pytest.mark.parametrize(
         "closed_tolerance,moving_timeout,expected_tolerance,expected_timeout",
@@ -763,17 +773,16 @@ class TestOnyxFlowHandler:
     @patch(
         "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
     )
-    @pytest.mark.asyncio
     async def test_async_step_options_clamps_shutter_options(
         self,
         mock_async_create_entry,
-        mock_async_step_options,
+        mock_async_show_form,
         closed_tolerance,
         moving_timeout,
         expected_tolerance,
         expected_timeout,
     ):
-        config_flow = OnyxFlowHandler()
+        config_flow = _new_flow()
         config_flow._data = {CONF_FINGERPRINT: "finger"}
         await config_flow.async_step_options(
             {
@@ -791,37 +800,79 @@ class TestOnyxFlowHandler:
         assert options[CONF_CLOSED_TOLERANCE] == expected_tolerance
         assert options[CONF_MOVING_TIMEOUT] == expected_timeout
 
+    @patch(
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
+    )
+    async def test_async_step_options_clamps_all_bounds_and_dim_order(
+        self, mock_async_create_entry
+    ):
+        config_flow = _new_flow()
+        config_flow._data = {CONF_FINGERPRINT: "finger"}
+        await config_flow.async_step_options(
+            {
+                CONF_SCAN_INTERVAL: 9999,
+                CONF_ADDITIONAL_DELAY: 99999,
+                CONF_INTERPOLATION_FREQUENCY: -3,
+                CONF_CLOSED_TOLERANCE: 3,
+                CONF_MOVING_TIMEOUT: 180,
+                CONF_MIN_DIM_DURATION: 3000,
+                CONF_MAX_DIM_DURATION: 1000,
+            }
+        )
+        options = mock_async_create_entry.call_args.kwargs["options"]
+        assert options[CONF_SCAN_INTERVAL] == MAX_SCAN_INTERVAL
+        assert options[CONF_ADDITIONAL_DELAY] == MAX_ADDITIONAL_DELAY
+        assert options[CONF_INTERPOLATION_FREQUENCY] == MIN_INTERPOLATION_FREQUENCY
+        assert options[CONF_MIN_DIM_DURATION] == 3000
+        assert options[CONF_MAX_DIM_DURATION] == 3000
+        assert all(isinstance(v, int) for v in options.values())
+
     @patch("custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_step_user")
-    @pytest.mark.asyncio
     async def test_async_step_reauth_forwards_data_not_none(self, mock_async_step_user):
-        """Mutmut: async_step_user(data) -> async_step_user(None)."""
-        config_flow = OnyxFlowHandler()
-        config_flow.hass = MagicMock()
-        config_flow.context = {"entry_id": "eid"}
+        config_flow = _new_flow()
+        config_flow.context = {"source": SOURCE_REAUTH, "entry_id": "eid"}
         data = {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"}
         await config_flow.async_step_reauth(data)
         mock_async_step_user.assert_called_once_with(data)
         assert mock_async_step_user.call_args[0][0] is not None
 
+    @patch(
+        "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
+    )
+    async def test_async_step_options_clears_address_of_user_step(self, mock_create):
+        config_flow = _new_flow()
+        config_flow._data = {CONF_FINGERPRINT: "finger"}
+        config_flow._options = {CONF_LOCAL_ADDRESS: "10.0.0.1"}
+        await config_flow.async_step_options(
+            _get_options_schema(config_flow._options)({})
+        )
+        assert CONF_LOCAL_ADDRESS not in mock_create.call_args.kwargs["options"]
+        assert CONF_LOCAL_ADDRESS not in config_flow._options
+
+
+def _new_options_flow(mock_hass, options=None) -> OnyxOptionsFlowHandler:
+    entry = MagicMock()
+    entry.title = "finger"
+    entry.options = options if options is not None else {}
+    mock_hass.config_entries.async_get_known_entry.return_value = entry
+    options_flow = OnyxOptionsFlowHandler()
+    options_flow.hass = mock_hass
+    options_flow.handler = "entry_id"
+    return options_flow
+
 
 class TestOnyxOptionsFlowHandler:
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
-    async def test_async_step_init_without_data(
-        self,
-        mock_hass,
-    ):
-        entry = MagicMock()
-        value = {
-            CONF_SCAN_INTERVAL: 10,
-            CONF_MIN_DIM_DURATION: 0,
-            CONF_MAX_DIM_DURATION: 100,
-            CONF_INTERPOLATION_FREQUENCY: 5000,
-        }
-        entry.options.return_value = value
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
-        mock_hass.config_entries.async_get_entry.return_value = entry
+    async def test_async_step_init_without_data(self, mock_hass):
+        options_flow = _new_options_flow(
+            mock_hass,
+            {
+                CONF_SCAN_INTERVAL: 10,
+                CONF_MIN_DIM_DURATION: 0,
+                CONF_MAX_DIM_DURATION: 100,
+                CONF_INTERPOLATION_FREQUENCY: 5,
+            },
+        )
         form = await options_flow.async_step_init()
         assert form is not None
         assert "title" not in form
@@ -831,61 +882,61 @@ class TestOnyxOptionsFlowHandler:
         assert CONF_FORCE_UPDATE not in form["data_schema"].schema
 
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
-    async def test_async_step_init_with_data(
-        self,
-        mock_hass,
-    ):
-        entry = MagicMock()
-        entry.options.return_value = {
-            CONF_SCAN_INTERVAL: 10,
-            CONF_MIN_DIM_DURATION: 0,
-            CONF_MAX_DIM_DURATION: 100,
-            CONF_INTERPOLATION_FREQUENCY: 5000,
-        }
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
+    async def test_async_step_init_with_data(self, mock_hass):
+        options_flow = _new_options_flow(mock_hass, {CONF_SCAN_INTERVAL: 10})
         user_input = {
             CONF_SCAN_INTERVAL: 100,
+            CONF_INTERPOLATION_FREQUENCY: 5,
+            CONF_ADDITIONAL_DELAY: 10,
+            CONF_CLOSED_TOLERANCE: 3,
+            CONF_MOVING_TIMEOUT: 180,
             CONF_MIN_DIM_DURATION: 10,
             CONF_MAX_DIM_DURATION: 10,
-            CONF_ADDITIONAL_DELAY: 10,
         }
-        mock_hass.config_entries.async_get_entry.return_value = entry
         form = await options_flow.async_step_init(user_input)
         assert form is not None
-        assert form["title"] != ""
+        assert form["title"] == "finger"
         assert form["data"] == user_input
+
+    @patch("homeassistant.core.HomeAssistant")
+    async def test_async_step_init_clamps_and_rejects_invalid_address(self, mock_hass):
+        options_flow = _new_options_flow(mock_hass)
+        form = await options_flow.async_step_init(
+            {CONF_LOCAL_ADDRESS: "https://10.0.0.1", CONF_SCAN_INTERVAL: 100}
+        )
+        assert form["type"] == "form"
+        assert form["errors"] == {CONF_LOCAL_ADDRESS: "invalid_local_address"}
+
+        result = await options_flow.async_step_init(
+            {
+                CONF_SCAN_INTERVAL: -10,
+                CONF_MIN_DIM_DURATION: 500,
+                CONF_MAX_DIM_DURATION: 100,
+            }
+        )
+        assert result["data"][CONF_SCAN_INTERVAL] == MIN_SCAN_INTERVAL
+        assert result["data"][CONF_MIN_DIM_DURATION] == 500
+        assert result["data"][CONF_MAX_DIM_DURATION] == 500
 
     @pytest.mark.parametrize(
         ("value", "expected"), [("", None), ("  ", None), (" 10.0.0.1 ", "10.0.0.1")]
     )
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
     async def test_async_step_init_normalizes_local_address(
         self, mock_hass, value, expected
     ):
-        """An empty local address must not select the local API."""
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
-        mock_hass.config_entries.async_get_entry.return_value = MagicMock()
+        options_flow = _new_options_flow(mock_hass)
         result = await options_flow.async_step_init(
             {CONF_LOCAL_ADDRESS: value, CONF_SCAN_INTERVAL: 100}
         )
-        expected_data = {CONF_SCAN_INTERVAL: 100}
-        if expected is not None:
-            expected_data[CONF_LOCAL_ADDRESS] = expected
-        assert result["data"] == expected_data
+        assert result["data"][CONF_SCAN_INTERVAL] == 100
+        assert result["data"].get(CONF_LOCAL_ADDRESS) == expected
+        if expected is None:
+            assert CONF_LOCAL_ADDRESS not in result["data"]
 
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
     async def test_async_step_init_cleared_local_address_is_cloud(self, mock_hass):
-        """The frontend omits a cleared field; the stored address must go."""
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
-        entry = MagicMock()
-        entry.options = {CONF_LOCAL_ADDRESS: "10.0.0.1"}
-        mock_hass.config_entries.async_get_entry.return_value = entry
+        options_flow = _new_options_flow(mock_hass, {CONF_LOCAL_ADDRESS: "10.0.0.1"})
         form = await options_flow.async_step_init()
         # the stored address is only suggested, so it can be cleared
         key = next(k for k in form["data_schema"].schema if k == CONF_LOCAL_ADDRESS)
@@ -911,51 +962,24 @@ class TestOnyxOptionsFlowHandler:
         )
 
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
     async def test_async_step_init_stored_none_still_works(self, mock_hass):
-        """Entries stored None before the key was removed for the cloud API."""
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
-        entry = MagicMock()
-        entry.options = {CONF_LOCAL_ADDRESS: None}
-        mock_hass.config_entries.async_get_entry.return_value = entry
+        options_flow = _new_options_flow(mock_hass, {CONF_LOCAL_ADDRESS: None})
         form = await options_flow.async_step_init()
         submitted = form["data_schema"]({})
         result = await options_flow.async_step_init(submitted)
         assert CONF_LOCAL_ADDRESS not in result["data"]
 
     @patch("homeassistant.core.HomeAssistant")
-    @pytest.mark.asyncio
     async def test_async_step_init_keeps_submitted_local_address(self, mock_hass):
-        options_flow = OnyxOptionsFlowHandler()
-        options_flow.hass = mock_hass
-        mock_hass.config_entries.async_get_entry.return_value = MagicMock()
+        options_flow = _new_options_flow(mock_hass)
         result = await options_flow.async_step_init({CONF_LOCAL_ADDRESS: "10.0.0.1"})
-        assert result["data"] == {CONF_LOCAL_ADDRESS: "10.0.0.1"}
-
-    @patch(
-        "custom_components.hella_onyx.config_flow.OnyxFlowHandler.async_create_entry"
-    )
-    @pytest.mark.asyncio
-    async def test_async_step_options_clears_address_of_user_step(self, mock_create):
-        """An address entered in the user step is cleared in the options step."""
-        config_flow = OnyxFlowHandler()
-        config_flow._data = {CONF_FINGERPRINT: "finger"}
-        config_flow._options = {CONF_LOCAL_ADDRESS: "10.0.0.1"}
-        await config_flow.async_step_options(
-            _get_options_schema(config_flow._options)({})
-        )
-        assert CONF_LOCAL_ADDRESS not in mock_create.call_args.kwargs["options"]
-        assert CONF_LOCAL_ADDRESS not in config_flow._options
+        assert result["data"][CONF_LOCAL_ADDRESS] == "10.0.0.1"
 
 
 class TestGetOptionsSchema:
     def test_get_options_schema_defaults_and_selectors(self):
         schema = _get_options_schema(None)
-        fields = schema.schema
-
-        # Map markers to strings
-        field_map = {k.schema: (k, v) for k, v in fields.items()}
+        field_map = {k.schema: (k, v) for k, v in schema.schema.items()}
 
         assert CONF_LOCAL_ADDRESS in field_map
         assert CONF_INTERPOLATION_FREQUENCY in field_map
@@ -997,8 +1021,8 @@ class TestGetOptionsSchema:
         assert CONF_SCAN_INTERVAL in field_map
         k_scan, v_scan = field_map[CONF_SCAN_INTERVAL]
         assert k_scan.default() == DEFAULT_SCAN_INTERVAL
-        assert v_scan.config["min"] == 0
-        assert v_scan.config["max"] == 720
+        assert v_scan.config["min"] == MIN_SCAN_INTERVAL
+        assert v_scan.config["max"] == MAX_SCAN_INTERVAL
 
         assert CONF_FORCE_UPDATE not in field_map
 
@@ -1027,7 +1051,6 @@ class TestGetOptionsSchema:
         assert field_map[CONF_SCAN_INTERVAL][0].default() == 15
 
     def test_get_options_schema_stored_none_local_address(self):
-        """Entries created before None was dropped must still show the form."""
         schema = _get_options_schema({CONF_LOCAL_ADDRESS: None})
         assert CONF_LOCAL_ADDRESS not in schema({})
 
@@ -1040,13 +1063,12 @@ class TestGetOptionsSchema:
 
 
 class TestReauthRealHass:
-    """Reauth through a real flow manager."""
-
     async def _start(self, hass, options):
         entry = MockConfigEntry(
             domain=DOMAIN,
             version=3,
-            minor_version=3,
+            minor_version=4,
+            unique_id="fp",
             data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"},
             options=options,
         )
@@ -1056,7 +1078,7 @@ class TestReauthRealHass:
                 "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
                 return_value=VerifyResult.OK,
             ) as verify,
-            patch.object(hass.config_entries, "async_reload", AsyncMock()),
+            patch.object(hass.config_entries, "async_schedule_reload") as reload,
         ):
             result = await hass.config_entries.flow.async_init(
                 DOMAIN,
@@ -1064,26 +1086,110 @@ class TestReauthRealHass:
                 data=dict(entry.data),
             )
             await hass.async_block_till_done()
-        return entry, result, verify
+        return entry, result, verify, reload
 
     async def test_reauth_keeps_local_address_and_options(self, hass):
         options = {CONF_LOCAL_ADDRESS: "10.0.0.7", CONF_SCAN_INTERVAL: 77}
-        entry, result, verify = await self._start(hass, options)
+        entry, result, verify, reload = await self._start(hass, options)
         assert result["type"] == "abort"
         assert result["reason"] == "reauth_successful"
         verify.assert_awaited_once_with("fp", "tok", "10.0.0.7")
+        reload.assert_called_once_with(entry.entry_id)
         assert entry.options == options
         assert entry.data == {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"}
 
     async def test_reauth_without_local_address(self, hass):
-        entry, result, verify = await self._start(hass, {CONF_SCAN_INTERVAL: 77})
+        entry, result, verify, _reload = await self._start(
+            hass, {CONF_SCAN_INTERVAL: 77}
+        )
         assert result["reason"] == "reauth_successful"
         verify.assert_awaited_once_with("fp", "tok", None)
         assert entry.options == {CONF_SCAN_INTERVAL: 77}
 
-    async def test_reauth_failure_shows_form_and_keeps_entry(self, hass):
+    async def test_reauth_wrong_account_aborts(self, hass):
         entry = MockConfigEntry(
             domain=DOMAIN,
+            version=3,
+            minor_version=4,
+            unique_id="fp",
+            data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"},
+            options={},
+        )
+        entry.add_to_hass(hass)
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.UNAUTHORIZED,
+        ):
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+                data=dict(entry.data),
+            )
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.OK,
+        ):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_FINGERPRINT: "other_fp", CONF_ACCESS_TOKEN: "tok2"},
+            )
+        assert result["type"] == "abort"
+        assert result["reason"] == "wrong_account"
+        assert entry.data == {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"}
+
+    async def test_reauth_without_unique_id_checks_fingerprint(self, hass):
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            version=3,
+            minor_version=4,
+            unique_id=None,
+            data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"},
+            options={},
+        )
+        entry.add_to_hass(hass)
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.UNAUTHORIZED,
+        ):
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+                data=dict(entry.data),
+            )
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.OK,
+        ):
+            mismatch = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_FINGERPRINT: "other_fp", CONF_ACCESS_TOKEN: "tok2"},
+            )
+        assert mismatch["type"] == "abort"
+        assert mismatch["reason"] == "wrong_account"
+
+        with (
+            patch(
+                "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+                return_value=VerifyResult.OK,
+            ),
+            patch.object(hass.config_entries, "async_schedule_reload"),
+        ):
+            matched = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+                data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok2"},
+            )
+            await hass.async_block_till_done()
+        assert matched["type"] == "abort"
+        assert matched["reason"] == "reauth_successful"
+        assert entry.data == {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok2"}
+
+    async def test_reauth_failure_preserves_submitted_input_and_hides_token(self, hass):
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            version=3,
+            minor_version=4,
+            unique_id="fp",
             data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok"},
             options={CONF_LOCAL_ADDRESS: "10.0.0.7", CONF_SCAN_INTERVAL: 77},
         )
@@ -1098,8 +1204,28 @@ class TestReauthRealHass:
                 data=dict(entry.data),
             )
         assert result["type"] == "form"
-        assert result["errors"]["base"]
+        assert result["errors"]["base"] == "invalid_auth"
+        schema_keys = {k.schema: k for k in result["data_schema"].schema}
+        assert schema_keys[CONF_ACCESS_TOKEN].default is vol.UNDEFINED
         assert entry.options == {CONF_LOCAL_ADDRESS: "10.0.0.7", CONF_SCAN_INTERVAL: 77}
+
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.UNREACHABLE,
+        ):
+            failed = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {
+                    CONF_FINGERPRINT: "fp",
+                    CONF_ACCESS_TOKEN: "tok2",
+                    CONF_LOCAL_ADDRESS: "10.0.0.9",
+                },
+            )
+        failed_keys = {k.schema: k for k in failed["data_schema"].schema}
+        assert failed_keys[CONF_LOCAL_ADDRESS].description == {
+            "suggested_value": "10.0.0.9"
+        }
+        assert failed_keys[CONF_ACCESS_TOKEN].default is vol.UNDEFINED
 
         # the user can still clear the address in the form; other options stay
         with (
@@ -1107,10 +1233,10 @@ class TestReauthRealHass:
                 "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
                 return_value=VerifyResult.OK,
             ) as verify,
-            patch.object(hass.config_entries, "async_reload", AsyncMock()),
+            patch.object(hass.config_entries, "async_schedule_reload"),
         ):
             result = await hass.config_entries.flow.async_configure(
-                result["flow_id"],
+                failed["flow_id"],
                 {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "tok2"},
             )
             await hass.async_block_till_done()
@@ -1119,7 +1245,75 @@ class TestReauthRealHass:
         assert entry.options == {CONF_SCAN_INTERVAL: 77}
         assert entry.data[CONF_ACCESS_TOKEN] == "tok2"
 
+    async def test_reauth_blank_token_reuses_stored_token_for_same_fingerprint(
+        self, hass
+    ):
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            version=3,
+            minor_version=4,
+            unique_id="fp",
+            data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "stored_tok"},
+            options={CONF_LOCAL_ADDRESS: "10.0.0.7", CONF_SCAN_INTERVAL: 77},
+        )
+        entry.add_to_hass(hass)
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.UNREACHABLE,
+        ):
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+                data=dict(entry.data),
+            )
+        assert result["type"] == "form"
+        schema_keys = {k.schema: k for k in result["data_schema"].schema}
+        assert schema_keys[CONF_ACCESS_TOKEN].default is vol.UNDEFINED
 
-def test_flow_version_matches_migration():
-    assert OnyxFlowHandler.VERSION == 3
-    assert OnyxFlowHandler.MINOR_VERSION == 3
+        with (
+            patch(
+                "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+                return_value=VerifyResult.OK,
+            ) as verify,
+            patch.object(hass.config_entries, "async_schedule_reload"),
+        ):
+            updated = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_FINGERPRINT: "fp", CONF_LOCAL_ADDRESS: "10.0.0.9"},
+            )
+            await hass.async_block_till_done()
+        assert updated["type"] == "abort"
+        assert updated["reason"] == "reauth_successful"
+        verify.assert_awaited_once_with("fp", "stored_tok", "10.0.0.9")
+        assert entry.data == {CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "stored_tok"}
+        assert entry.options == {CONF_LOCAL_ADDRESS: "10.0.0.9", CONF_SCAN_INTERVAL: 77}
+
+    async def test_reauth_blank_token_rejected_when_fingerprint_changes(self, hass):
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            version=3,
+            minor_version=4,
+            unique_id="fp",
+            data={CONF_FINGERPRINT: "fp", CONF_ACCESS_TOKEN: "stored_tok"},
+            options={},
+        )
+        entry.add_to_hass(hass)
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn",
+            return_value=VerifyResult.UNAUTHORIZED,
+        ):
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+                data=dict(entry.data),
+            )
+        with patch(
+            "custom_components.hella_onyx.config_flow.OnyxFlowHandler._async_verify_conn"
+        ) as verify:
+            failed = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {CONF_FINGERPRINT: "other_fp"},
+            )
+        assert failed["type"] == "form"
+        assert failed["errors"] == {"base": "missing_credentials"}
+        assert not verify.called

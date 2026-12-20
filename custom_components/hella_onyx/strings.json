@@ -1,56 +1,72 @@
 {
   "title": "Hella ONYX.CENTER",
   "config": {
+    "abort": {
+      "already_configured": "This ONYX.CENTER fingerprint is already configured.",
+      "reauth_successful": "Re-authentication was successful.",
+      "wrong_account": "The provided credentials belong to a different ONYX.CENTER."
+    },
+    "error": {
+      "invalid_code": "The provided code could not be exchanged for access credentials.",
+      "invalid_local_address": "The local address must be a valid IP address or hostname (with optional port).",
+      "missing_credentials": "Specify either an API code or both a fingerprint and an access token.",
+      "cannot_connect": "The ONYX.CENTER could not be reached.",
+      "invalid_auth": "The fingerprint or access token is invalid.",
+      "api_version_unsupported": "The ONYX.CENTER does not support API v6. Please update its firmware.",
+      "unknown": "Unexpected error."
+    },
     "step": {
       "user": {
-        "title": "[%key:common::config_flow:::title%]",
+        "title": "Set Connection Details",
         "data": {
-          "code": "[%key:common::config_flow::data::code%]",
-          "fingerprint": "[%key:common::config_flow::data::fingerprint%]",
-          "access_token": "[%key:common::config_flow::data::access_token%]"
+          "fingerprint": "Fingerprint",
+          "access_token": "Access Token",
+          "code": "API Code",
+          "local_address": "Local IP Address (optional)"
         },
         "data_description": {
-          "code": "[%key:common::config_flow::data_description::code%]",
-          "fingerprint": "[%key:common::config_flow::data_description::fingerprint%]"
+          "code": "Either specify the API Code from the ONYX app, or a fingerprint and token pair.",
+          "fingerprint": "If you specify an API code, fingerprint and token are ignored.",
+          "local_address": "If a local address is specified, the integration will not attempt to connect via the cloud API. Leave empty to use the cloud API."
         }
       },
       "options": {
-        "title": "[%key:common::config_flow::options::title%]",
+        "title": "Set Device Options",
         "data": {
-          "interpolation_frequency": "[%key:common::config_flow::options::interpolation_frequency%]",
-          "additional_delay": "[%key:common::config_flow::options::additional_delay%]",
-          "closed_tolerance": "[%key:common::config_flow::options::closed_tolerance%]",
-          "moving_timeout": "[%key:common::config_flow::options::moving_timeout%]",
-          "min_dim_duration": "[%key:common::config_flow::options::min_dim_duration%]",
-          "max_dim_duration": "[%key:common::config_flow::options::max_dim_duration%]",
-          "scan_interval": "[%key:common::config_flow::options::scan_interval%]"
+          "local_address": "Local IP Address (optional)",
+          "interpolation_frequency": "Interpolation Frequency [s]",
+          "additional_delay": "Additional Moving Delay [ms]",
+          "closed_tolerance": "[Shutters] Closed Tolerance [%]",
+          "moving_timeout": "[Shutters] Moving Timeout [s]",
+          "min_dim_duration": "[Lights] Minimum Dim Duration [ms]",
+          "max_dim_duration": "[Lights] Maximum Dim Duration [ms]",
+          "scan_interval": "Scan Interval [min]"
+        },
+        "data_description": {
+          "local_address": "Leave empty to use the cloud API."
         }
       }
-    },
-    "error": {
-      "invalid_code": "[%key:common::config_flow::error::invalid_code%]",
-      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
-      "api_version_unsupported": "[%key:common::config_flow::error::api_version_unsupported%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
-    },
-    "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured%]",
-      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]"
     }
   },
   "options": {
+    "error": {
+      "invalid_local_address": "The local address must be a valid IP address or hostname (with optional port)."
+    },
     "step": {
       "init": {
-        "title": "[%key:common::config_flow::data::title%]",
+        "title": "Set Device Options",
         "data": {
-          "interpolation_frequency": "[%key:common::config_flow::data::interpolation_frequency%]",
-          "additional_delay": "[%key:common::config_flow::data::additional_delay%]",
-          "closed_tolerance": "[%key:common::config_flow::data::closed_tolerance%]",
-          "moving_timeout": "[%key:common::config_flow::data::moving_timeout%]",
-          "min_dim_duration": "[%key:common::config_flow::data::min_dim_duration%]",
-          "max_dim_duration": "[%key:common::config_flow::data::max_dim_duration%]",
-          "scan_interval": "[%key:common::config_flow::data::scan_interval%]"
+          "local_address": "Local IP Address (optional)",
+          "interpolation_frequency": "Interpolation Frequency [s]",
+          "additional_delay": "Additional Moving Delay [ms]",
+          "closed_tolerance": "[Shutters] Closed Tolerance [%]",
+          "moving_timeout": "[Shutters] Moving Timeout [s]",
+          "min_dim_duration": "[Lights] Minimum Dim Duration [ms]",
+          "max_dim_duration": "[Lights] Maximum Dim Duration [ms]",
+          "scan_interval": "Scan Interval [min]"
+        },
+        "data_description": {
+          "local_address": "Leave empty to use the cloud API."
         }
       }
     }

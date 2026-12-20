@@ -1,6 +1,5 @@
 """The ONYX automation switch."""
 
-import logging
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -13,9 +12,7 @@ from onyx_client.data.automation import Automation
 
 from ..api_connector import APIConnector
 from ..const import AUTOMATION_CONTEXT
-from ..sensors.onyx_center import center_device_info
-
-_LOGGER = logging.getLogger(__name__)
+from .onyx_center import center_device_info
 
 
 class OnyxAutomationSwitch(CoordinatorEntity, SwitchEntity):
@@ -23,14 +20,16 @@ class OnyxAutomationSwitch(CoordinatorEntity, SwitchEntity):
 
     Disabled by default: disabling a safety automation, e.g. the wind
     protection, leaves the shading products unprotected. The switch belongs to
-    the ONYX.CENTER device and is unavailable once the automation is removed.
-    """
+    the ONYX.CENTER device and is unavailable once the automation is removed."""
 
     _attr_entity_registry_enabled_default = False
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, api: APIConnector, identifier: str):
-        """Initialize an automation switch."""
+    def __init__(self, api: APIConnector, identifier: str) -> None:
+        """Initialize an automation switch.
+
+        api: the API connector of the ONYX.CENTER
+        identifier: the automation identifier"""
         super().__init__(api, context=AUTOMATION_CONTEXT)
         self.api = api
         self._identifier = identifier
@@ -79,11 +78,15 @@ class OnyxAutomationSwitch(CoordinatorEntity, SwitchEntity):
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the automation."""
+        """Enable the automation.
+
+        kwargs: unused service call parameters"""
         await self._set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the automation, which cancels its commands."""
+        """Disable the automation, which cancels its commands.
+
+        kwargs: unused service call parameters"""
         await self._set_enabled(False)
 
     async def _set_enabled(self, enabled: bool) -> None:
@@ -105,8 +108,7 @@ class OnyxAutomationSwitch(CoordinatorEntity, SwitchEntity):
 
         Automations of a single device, e.g. the wind protection of a weather
         sensor, often have no name; the ONYX App shows the device's name. Their
-        identifier is a URI; a path segment equal to a device id names it.
-        """
+        identifier is a URI; a path segment equal to a device id names it."""
         automation = self._automation
         if automation is not None and automation.name:
             return automation.name

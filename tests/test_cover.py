@@ -2,7 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from homeassistant.config_entries import ConfigEntry
 from onyx_client.data.device_mode import DeviceMode
 from onyx_client.device.light import Light
@@ -15,7 +14,6 @@ from custom_components.hella_onyx.models import OnyxData
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -53,23 +51,21 @@ async def test_async_setup_entry(mock_hass):
             [],
         ),
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert async_add_entries.update_before_add is False
-    assert len(async_add_entries.data) == 1
-    entity = async_add_entries.data[0]
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    add_entities.assert_called_once()
+    entities = add_entities.call_args.args[0]
+    assert len(entities) == 1
+    entity = entities[0]
     assert entity._uuid == "shutter"
     assert entity._name == "name"
     assert entity._type == DeviceType.RAFFSTORE_90
     assert entity.api == api
-    assert entity.timezone == "UTC"
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry_filter_all(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -84,32 +80,17 @@ async def test_async_setup_entry_filter_all(mock_hass):
         subentries_data={},
     )
     api = MagicMock()
-    api.data = {
-        "devices": {
-            "light": Light(
-                "light",
-                "name",
-                DeviceType.BASIC_LIGHT,
-                DeviceMode(DeviceType.BASIC_LIGHT),
-                [],
-            )
-        }
+    api.devices = {
+        "light": Light(
+            "light",
+            "name",
+            DeviceType.BASIC_LIGHT,
+            DeviceMode(DeviceType.BASIC_LIGHT),
+            [],
+        )
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert len(async_add_entries.data) == 0
-
-
-class AsyncAddEntries:
-    def __init__(self):
-        self.called_async_add_entities = False
-        self.data = []
-        self.update_before_add = None
-
-    def call(self, data, boolean=False):
-        self.data = data
-        self.called_async_add_entities = True
-        self.update_before_add = boolean
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    add_entities.assert_called_once_with([])

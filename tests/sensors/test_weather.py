@@ -57,9 +57,7 @@ class TestOnyxSensorWeatherHumidity:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherHumidity(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
-        )
+        sensor = OnyxSensorWeatherHumidity(api, "name", DeviceType.WEATHER, "uuid")
         sensor.hass = hass
         yield sensor
 
@@ -114,9 +112,7 @@ class TestOnyxSensorWeatherTemperature:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherTemperature(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
-        )
+        sensor = OnyxSensorWeatherTemperature(api, "name", DeviceType.WEATHER, "uuid")
         sensor.hass = hass
         yield sensor
 
@@ -174,9 +170,7 @@ class TestOnyxSensorWeatherAirPressure:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherAirPressure(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
-        )
+        sensor = OnyxSensorWeatherAirPressure(api, "name", DeviceType.WEATHER, "uuid")
         sensor.hass = hass
         yield sensor
 
@@ -231,9 +225,7 @@ class TestOnyxSensorWeatherWindPeak:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherWindPeak(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
-        )
+        sensor = OnyxSensorWeatherWindPeak(api, "name", DeviceType.WEATHER, "uuid")
         sensor.hass = hass
         yield sensor
 
@@ -289,7 +281,7 @@ class TestOnyxSensorWeatherSunBrightnessPeak:
     @pytest.fixture
     def entity(self, api, hass):
         sensor = OnyxSensorWeatherSunBrightnessPeak(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
+            api, "name", DeviceType.WEATHER, "uuid"
         )
         sensor.hass = hass
         yield sensor
@@ -346,7 +338,7 @@ class TestOnyxSensorWeatherSunBrightnessSink:
     @pytest.fixture
     def entity(self, api, hass):
         sensor = OnyxSensorWeatherSunBrightnessSink(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
+            api, "name", DeviceType.WEATHER, "uuid"
         )
         sensor.hass = hass
         yield sensor
@@ -399,9 +391,7 @@ class TestOnyxSensorWeatherSunBrightness:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherSunBrightness(
-            api, "UTC", "name", DeviceType.TAG_SUN, "uuid"
-        )
+        sensor = OnyxSensorWeatherSunBrightness(api, "name", DeviceType.TAG_SUN, "uuid")
         sensor.hass = hass
         yield sensor
 
@@ -451,9 +441,7 @@ class TestOnyxSensorWeatherWindSpeed:
 
     @pytest.fixture
     def entity(self, api, hass):
-        sensor = OnyxSensorWeatherWindSpeed(
-            api, "UTC", "name", DeviceType.WEATHER, "uuid"
-        )
+        sensor = OnyxSensorWeatherWindSpeed(api, "name", DeviceType.WEATHER, "uuid")
         sensor.hass = hass
         yield sensor
 

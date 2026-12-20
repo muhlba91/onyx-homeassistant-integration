@@ -21,7 +21,7 @@ from onyx_client.enum.device_type import DeviceType
 
 from ..api_connector import APIConnector
 from ..enum.moving_state import MovingState
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,21 +34,25 @@ class OnyxShutter(OnyxEntity, CoverEntity):
 
     Positions are computed from the reported animations at read time. A
     command sets the expected moving state until the device reports an
-    animation started after it, or the moving timeout gives it up.
-    """
+    animation started after it, or the moving timeout gives it up."""
 
     def __init__(
         self,
         api: APIConnector,
-        timezone: str,
         name: str,
         device_type: DeviceType,
         uuid: str,
-    ):
-        """Initialize a shutter entity."""
-        super().__init__(api, timezone, name, device_type, uuid)
+    ) -> None:
+        """Initialize a shutter entity.
+
+        api: the API connector of the ONYX.CENTER
+        name: the display name of the shutter
+        device_type: the ONYX device type
+        uuid: the unique device identifier"""
+        super().__init__(api, name, device_type, uuid)
         self._requested_state = MovingState.STILL
         self._requested_at = 0.0
+        self._request_seq = 0
         self._moving_timeout_unsub: Callable[[], None] | None = None
 
     async def async_will_remove_from_hass(self) -> None:
@@ -69,12 +73,12 @@ class OnyxShutter(OnyxEntity, CoverEntity):
 
     @property
     def name(self) -> str:
-        """Return the display name of the sensor."""
+        """Return the display name of the shutter."""
         return self._name
 
     @property
     def unique_id(self) -> str:
-        """Return the unique id of the sensor."""
+        """Return the unique id of the shutter."""
         return f"{self._uuid}/Shutter"
 
     @property
@@ -83,7 +87,7 @@ class OnyxShutter(OnyxEntity, CoverEntity):
         return CoverDeviceClass.SHUTTER
 
     @property
-    def supported_features(self):
+    def supported_features(self) -> CoverEntityFeature:
         """Flag supported features."""
         supported_features = (
             CoverEntityFeature.OPEN
@@ -101,8 +105,7 @@ class OnyxShutter(OnyxEntity, CoverEntity):
     def current_cover_position(self) -> int | None:
         """Return current position of cover.
 
-        None is unknown, 0 is closed, 100 is fully open.
-        """
+        None is unknown, 0 is closed, 100 is fully open."""
         position = self._actual_position
         value = self._effective_value(position)
         if value is None or not position.maximum:
@@ -113,8 +116,7 @@ class OnyxShutter(OnyxEntity, CoverEntity):
     def current_cover_tilt_position(self) -> int | None:
         """Return current position of cover tilt.
 
-        None is unknown, 0 is closed, 100 is fully open.
-        """
+        None is unknown, 0 is closed, 100 is fully open."""
         value = self._effective_value(self._actual_angle)
         if value is None:
             return None
@@ -141,15 +143,21 @@ class OnyxShutter(OnyxEntity, CoverEntity):
         return value >= position.maximum - tolerance
 
     async def async_open_cover(self, **kwargs: Any) -> None:
-        """Open the cover."""
+        """Open the cover.
+
+        kwargs: unused service call parameters"""
         await self._send_action(Action.OPEN, MovingState.OPENING)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        """Close cover."""
+        """Close the cover.
+
+        kwargs: unused service call parameters"""
         await self._send_action(Action.CLOSE, MovingState.CLOSING)
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
-        """Move the cover to a specific position."""
+        """Move the cover to a specific position.
+
+        kwargs: service call parameters containing position"""
         if ATTR_POSITION in kwargs:
             device = self._device
             target_position = device.target_position if device else None
@@ -173,19 +181,27 @@ class OnyxShutter(OnyxEntity, CoverEntity):
             )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        """Stop the cover."""
+        """Stop the cover.
+
+        kwargs: unused service call parameters"""
         await self._send_action(Action.STOP, MovingState.STILL)
 
     async def async_open_cover_tilt(self, **kwargs: Any) -> None:
-        """Open the cover tilt."""
+        """Open the cover tilt.
+
+        kwargs: unused service call parameters"""
         raise NotImplementedError()
 
     async def async_close_cover_tilt(self, **kwargs: Any) -> None:
-        """Close the cover tilt."""
+        """Close the cover tilt.
+
+        kwargs: unused service call parameters"""
         raise NotImplementedError()
 
     async def async_set_cover_tilt_position(self, **kwargs: Any) -> None:
-        """Move the cover tilt to a specific position."""
+        """Move the cover tilt to a specific position.
+
+        kwargs: service call parameters containing tilt_position"""
         if ATTR_TILT_POSITION in kwargs:
             hella_angle = ceil(int(kwargs[ATTR_TILT_POSITION]) * self._max_angle / 100)
             await self._send_properties(
@@ -196,7 +212,9 @@ class OnyxShutter(OnyxEntity, CoverEntity):
             )
 
     async def async_stop_cover_tilt(self, **kwargs: Any) -> None:
-        """Stop the cover."""
+        """Stop the cover tilt.
+
+        kwargs: unused service call parameters"""
         await self.async_stop_cover()
 
     @property
@@ -246,29 +264,33 @@ class OnyxShutter(OnyxEntity, CoverEntity):
             )
         return MovingState.STILL
 
-    async def _send_action(self, action: Action, state: MovingState):
+    async def _send_action(self, action: Action, state: MovingState) -> None:
         """Send the action, expecting the given moving state."""
         await self._send(self.api.send_device_command_action(self._uuid, action), state)
 
-    async def _send_properties(self, properties: dict, state: MovingState):
+    async def _send_properties(
+        self, properties: dict[str, Any], state: MovingState
+    ) -> None:
         """Send the properties, expecting the given moving state."""
         await self._send(
             self.api.send_device_command_properties(self._uuid, properties), state
         )
 
-    async def _send(self, command, state: MovingState):
+    async def _send(self, command: Any, state: MovingState) -> None:
         """Show the expected moving state while sending the command."""
-        self._set_requested_state(state)
+        seq = self._set_requested_state(state)
         self.async_write_ha_state()
         try:
             await command
         except BaseException:
-            self._set_requested_state(MovingState.STILL)
-            self.async_write_ha_state()
+            if self._request_seq == seq:
+                self._set_requested_state(MovingState.STILL)
+                self.async_write_ha_state()
             raise
 
-    def _set_requested_state(self, state: MovingState):
+    def _set_requested_state(self, state: MovingState) -> int:
         """Set the expected moving state until the device reports it."""
+        self._request_seq += 1
         self._requested_state = state
         self._requested_at = self.api.now()
         self._cancel_moving_timeout()
@@ -278,15 +300,16 @@ class OnyxShutter(OnyxEntity, CoverEntity):
                 timedelta(seconds=self.api.config.moving_timeout),
                 self._handle_moving_timeout,
             )
+        return self._request_seq
 
-    def _cancel_moving_timeout(self):
+    def _cancel_moving_timeout(self) -> None:
         """Cancel the pending moving timeout, if any."""
         if self._moving_timeout_unsub is not None:
             self._moving_timeout_unsub()
             self._moving_timeout_unsub = None
 
     @callback
-    def _handle_moving_timeout(self, *args: Any):
+    def _handle_moving_timeout(self, *args: Any) -> None:
         """Give up the expected moving state when no animation was reported."""
         self._moving_timeout_unsub = None
         _LOGGER.debug(

@@ -1,3 +1,5 @@
+"""Moving state enum for ONYX shutters."""
+
 from enum import Enum, auto
 
 

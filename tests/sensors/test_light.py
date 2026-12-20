@@ -19,7 +19,7 @@ from custom_components.hella_onyx.const import (
     DEFAULT_MIN_COLOR_TEMPERATURE,
     DEFAULT_MIN_DIM_DURATION,
 )
-from custom_components.hella_onyx.light import OnyxLight
+from custom_components.hella_onyx.sensors.light import OnyxLight
 
 from .helpers import NOW, animated, make_api, value
 
@@ -44,7 +44,7 @@ class TestOnyxLight:
         yield device
 
     def create(self, api, device_type=DeviceType.DIMMABLE_LIGHT):
-        entity = OnyxLight(api, "UTC", "name", device_type, "uuid")
+        entity = OnyxLight(api, "name", device_type, "uuid")
         entity.hass = MagicMock()
         entity.async_write_ha_state = MagicMock()
         return entity
@@ -80,13 +80,29 @@ class TestOnyxLight:
 
     def test_brightness_unknown(self, api, entity, device):
         device.actual_brightness = value(None)
-        assert entity.brightness == 0
-        assert not entity.is_on
-        device.actual_brightness = value(10, 0)
-        assert entity.brightness == 0
-        api.device.return_value = None
-        assert entity.brightness == 0
+        assert entity.brightness is None
         assert entity.is_on is None
+        device.actual_brightness = value(10, 0)
+        assert entity.brightness is None
+        assert entity.is_on
+        api.device.return_value = None
+        assert entity.brightness is None
+        assert entity.is_on is None
+
+    def test_brightness_clamped_and_basic_light(self, api, entity, device):
+        device.actual_brightness = value(200, 100)
+        assert entity.brightness == 255
+        device.actual_brightness = value(-10, 100)
+        assert entity.brightness == 0
+        basic = self.create(api, DeviceType.BASIC_LIGHT)
+        device.actual_brightness = value(50, 100)
+        assert basic.brightness is None
+
+    async def test_basic_light_ignores_brightness_on_turn_on(self, api, device):
+        basic = self.create(api, DeviceType.BASIC_LIGHT)
+        await basic.async_turn_on(brightness=128)
+        assert not api.send_device_command_properties.called
+        api.send_device_command_action.assert_called_once_with("uuid", Action.LIGHT_ON)
 
     def test_brightness_during_animation(self, entity, device):
         device.actual_brightness = animated(0, 100, NOW - 1, 2)
@@ -197,7 +213,7 @@ class TestOnyxRgbwLight:
 
     @pytest.fixture
     def entity(self, api, device):
-        entity = OnyxLight(api, "UTC", "name", DeviceType.RGBW_LIGHT, "uuid")
+        entity = OnyxLight(api, "name", DeviceType.RGBW_LIGHT, "uuid")
         entity.hass = MagicMock()
         entity.async_write_ha_state = MagicMock()
         yield entity
@@ -288,12 +304,26 @@ class TestOnyxRgbwLight:
                 ],
             ),
         )
-        # 10 -> 340 also passes 0: 10, 355 (= -5), at half way
+        # 10 to 340 also passes 0: 10, 355 (= -5), at half way
         assert entity.hs_color == (10, 50)
         device.actual_hue.animation.start = NOW - 4
         assert entity.hs_color == (355, 50)
         device.actual_hue.animation.start = NOW - 100
         assert entity.hs_color == (340, 50)
+
+    def test_hue_animation_missing_current_value(self, entity, device):
+        device.actual_hue = NumericValue(
+            None,
+            0,
+            359,
+            False,
+            AnimationValue(
+                NOW - 10,
+                None,
+                [AnimationKeyframe(120, 2)],
+            ),
+        )
+        assert entity.hs_color == (120, 50)
 
     async def test_turn_on_hs_color(self, api, entity):
         await entity.async_turn_on(hs_color=(359.6, 100.4))
@@ -359,7 +389,7 @@ class TestOnyxRgbwLight:
         assert properties["target_brightness"] == 255
 
     async def test_turn_on_color_of_dimmable_light(self, api):
-        entity = OnyxLight(api, "UTC", "name", DeviceType.DIMMABLE_LIGHT, "uuid")
+        entity = OnyxLight(api, "name", DeviceType.DIMMABLE_LIGHT, "uuid")
         await entity.async_turn_on(hs_color=(10, 20), color_temp_kelvin=3000)
         assert not api.send_device_command_properties.called
         api.send_device_command_action.assert_called_once_with("uuid", Action.LIGHT_ON)

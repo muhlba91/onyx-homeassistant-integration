@@ -35,7 +35,7 @@ class TestOnyxSensorSystemState:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxSensorSystemState(api, "UTC", "name", DeviceType.RAFFSTORE_90, "uuid")
+        yield OnyxSensorSystemState(api, "name", DeviceType.RAFFSTORE_90, "uuid")
 
     def test_properties(self, entity):
         assert entity.name == "name System State"

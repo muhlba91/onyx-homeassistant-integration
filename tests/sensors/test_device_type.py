@@ -33,7 +33,7 @@ class TestOnyxSensorDeviceType:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxSensorDeviceType(api, "UTC", "name", DeviceType.RAFFSTORE_90, "uuid")
+        yield OnyxSensorDeviceType(api, "name", DeviceType.RAFFSTORE_90, "uuid")
 
     def test_icon(self, entity):
         assert entity.icon == "mdi:cellphone-link"
@@ -62,9 +62,7 @@ class TestOnyxSensorUnknownDeviceType:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxSensorUnknownDeviceType(
-            api, "UTC", "name", DeviceType.UNKNOWN, "uuid"
-        )
+        yield OnyxSensorUnknownDeviceType(api, "name", DeviceType.UNKNOWN, "uuid")
 
     def test_properties(self, entity):
         assert entity.name == "name Device Type"
@@ -95,6 +93,6 @@ class TestOnyxSensorUnknownDeviceType:
             [],
             raw_type="future_device",
         )
-        assert entity.device_info["model"] == "future_device"
+        assert entity.device_info.model == "future_device"
         api.device.return_value = None
-        assert entity.device_info["model"] == "unknown"
+        assert entity.device_info.model == "unknown"

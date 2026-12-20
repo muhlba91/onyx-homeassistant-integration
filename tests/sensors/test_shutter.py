@@ -1,5 +1,6 @@
 """Test for the ONYX Shutter Entity."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,8 +18,8 @@ from onyx_client.enum.action import Action
 from onyx_client.enum.device_type import DeviceType
 
 from custom_components.hella_onyx.api_connector import APIConnector
-from custom_components.hella_onyx.cover import OnyxShutter
 from custom_components.hella_onyx.enum.moving_state import MovingState
+from custom_components.hella_onyx.sensors.shutter import OnyxShutter
 
 from .helpers import NOW, animated, make_api, value
 
@@ -56,7 +57,7 @@ class TestOnyxShutter:
             yield call_later
 
     def create(self, api, device_type=DeviceType.RAFFSTORE_90):
-        entity = OnyxShutter(api, "UTC", "name", device_type, "uuid")
+        entity = OnyxShutter(api, "name", device_type, "uuid")
         entity.hass = MagicMock()
         entity.async_write_ha_state = MagicMock()
         return entity
@@ -257,8 +258,36 @@ class TestOnyxShutter:
             await entity.async_set_cover_tilt_position(**{ATTR_TILT_POSITION: 0})
         assert not entity.is_opening
 
+    async def test_failed_command_does_not_reset_newer_command(
+        self, api, entity, device
+    ):
+        first_gate = asyncio.Event()
+        calls = 0
+
+        async def send(_uuid, _action):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                await first_gate.wait()
+                raise RuntimeError("stale failure")
+
+        api.send_device_command_action.side_effect = send
+        first_task = asyncio.create_task(entity.async_close_cover())
+        await asyncio.sleep(0)
+        assert entity.is_closing
+
+        await entity.async_open_cover()
+        assert entity.is_opening
+        timeout_unsub = entity._moving_timeout_unsub
+
+        first_gate.set()
+        with pytest.raises(RuntimeError):
+            await first_task
+
+        assert entity.is_opening
+        assert entity._moving_timeout_unsub is timeout_unsub
+
     async def test_state_kept_while_command_retries(self, api, entity, device):
-        """The requested state shows during the backoff of the real retry."""
         states = []
 
         async def backoff(_delay):

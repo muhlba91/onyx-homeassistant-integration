@@ -19,8 +19,13 @@ async def async_setup_entry(
     entry: OnyxConfigEntry,
     async_add_entities: Callable,
     discovery_info: DiscoveryInfoType | None = None,
-):
-    """Set up the ONYX switch platform."""
+) -> None:
+    """Set up the ONYX switch platform.
+
+    hass: the Home Assistant instance
+    entry: the config entry being set up
+    async_add_entities: callback to register entities
+    discovery_info: optional discovery metadata"""
     api = entry.runtime_data.api
 
     switches = [

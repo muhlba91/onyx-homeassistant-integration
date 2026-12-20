@@ -126,6 +126,8 @@ class TestStreamLogging:
             await api.send_device_command_action("id", Action.CLOSE)
         assert TOKEN not in caplog.text
         assert TOKEN not in str(ex.value)
+        assert ex.value.__cause__ is None
+        assert TOKEN not in repr(ex.value.__cause__)
 
     async def test_rejected_command_message(self, api, client):
         client.send_command.return_value = False
@@ -136,7 +138,6 @@ class TestStreamLogging:
             await api.send_device_command_action("id", Action.CLOSE)
 
     async def test_update_error_has_no_token(self, api, client):
-        """The UpdateFailed handed to the coordinator, which HA logs."""
         client.error = response_error(401)
         with patch.object(
             api, "async_set_update_error", wraps=api.async_set_update_error

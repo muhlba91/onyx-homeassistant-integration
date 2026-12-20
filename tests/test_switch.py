@@ -2,7 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from homeassistant.config_entries import ConfigEntry
 from onyx_client.data.automation import Automation
 
@@ -12,7 +11,6 @@ from custom_components.hella_onyx.switch import async_setup_entry
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -32,7 +30,7 @@ async def test_async_setup_entry(mock_hass):
         Automation("a", "A", None, None, True),
         Automation("b", None, None, None, False),
     ]
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
+    config_entry.runtime_data = OnyxData(api=api)
     add_entities = MagicMock()
 
     await async_setup_entry(mock_hass, config_entry, add_entities)

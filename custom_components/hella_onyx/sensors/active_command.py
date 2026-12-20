@@ -6,7 +6,7 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.util import dt as dt_util
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 # the state when the device executes no command
 NO_COMMAND = "none"
@@ -18,8 +18,7 @@ class OnyxSensorActiveCommand(OnyxEntity, SensorEntity):
     """ONYX Active Command Sensor.
 
     The state is the type of the command's source; the details are attributes,
-    which are excluded from the recorder as they change with every command.
-    """
+    which are excluded from the recorder as they change with every command."""
 
     _unrecorded_attributes = frozenset(
         {
@@ -97,5 +96,5 @@ def _timestamp(value: int | None) -> str | None:
         return None
     try:
         return dt_util.utc_from_timestamp(value).isoformat()
-    except (OverflowError, OSError, TypeError, ValueError):
+    except OverflowError, OSError, TypeError, ValueError:
         return None

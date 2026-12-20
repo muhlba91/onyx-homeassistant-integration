@@ -21,7 +21,7 @@ class TestOnyxEntity:
 
     @pytest.fixture
     def entity(self, api):
-        entity = OnyxEntity(api, "UTC", "name", DeviceType.RAFFSTORE_90, "uuid")
+        entity = OnyxEntity(api, "name", DeviceType.RAFFSTORE_90, "uuid")
         entity.hass = MagicMock()
         entity.async_write_ha_state = MagicMock()
         yield entity
@@ -38,7 +38,6 @@ class TestOnyxEntity:
 
     def test_init(self, api, entity):
         assert entity.api == api
-        assert entity.timezone == "UTC"
         assert entity.coordinator_context == "uuid"
         assert entity.icon == "mdi:help"
         assert entity.unique_id == "uuid/Device"

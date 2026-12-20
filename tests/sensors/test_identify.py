@@ -18,7 +18,7 @@ class TestOnyxButtonIdentify:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxButtonIdentify(api, "UTC", "name", DeviceType.INPUT, "uuid")
+        yield OnyxButtonIdentify(api, "name", DeviceType.INPUT, "uuid")
 
     def test_properties(self, entity):
         assert entity.name == "name Identify"

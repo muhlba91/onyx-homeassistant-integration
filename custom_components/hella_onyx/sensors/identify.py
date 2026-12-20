@@ -6,7 +6,7 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 from onyx_client.enum.action import Action
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 _LOGGER = logging.getLogger(__name__)
 

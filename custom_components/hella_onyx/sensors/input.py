@@ -5,7 +5,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 # the device class by the configured role of the contact
 DEVICE_CLASSES = {

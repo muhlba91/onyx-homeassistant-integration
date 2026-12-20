@@ -51,9 +51,7 @@ class TestOnyxSensorActiveCommand:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxSensorActiveCommand(
-            api, "UTC", "name", DeviceType.ROLLERSHUTTER, "uuid"
-        )
+        yield OnyxSensorActiveCommand(api, "name", DeviceType.ROLLERSHUTTER, "uuid")
 
     def test_properties(self, entity):
         assert entity.name == "name Active Command"

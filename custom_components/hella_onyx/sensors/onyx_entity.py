@@ -10,6 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from onyx_client.data.numeric_value import NumericValue
+from onyx_client.device.device import Device
 from onyx_client.enum.device_type import DeviceType
 
 from ..api_connector import APIConnector
@@ -25,21 +26,23 @@ class OnyxEntity(CoordinatorEntity):
     """An ONYX entity.
 
     Only updates of its own device trigger a state write. Animated values are
-    computed at read time; while an animation runs, timers write the state.
-    """
+    computed at read time; while an animation runs, timers write the state."""
 
     def __init__(
         self,
         api: APIConnector,
-        timezone: str,
         name: str,
         device_type: DeviceType,
         uuid: str,
-    ):
-        """Initialize a ONYX entity."""
+    ) -> None:
+        """Initialize an ONYX entity.
+
+        api: the API connector of the ONYX.CENTER
+        name: the display name of the device
+        device_type: the ONYX device type
+        uuid: the unique device identifier"""
         super().__init__(api, context=uuid)
         self.api = api
-        self.timezone = timezone
         self._name = name
         self._type = device_type
         self._uuid = uuid
@@ -66,7 +69,7 @@ class OnyxEntity(CoordinatorEntity):
         return super().available and self._device is not None
 
     @property
-    def icon(self):
+    def icon(self) -> str | None:
         """Icon to use in the frontend, if any."""
         return "mdi:help"
 
@@ -81,8 +84,8 @@ class OnyxEntity(CoordinatorEntity):
         )
 
     @property
-    def unique_id(self):
-        """Return the unique id of the sensor."""
+    def unique_id(self) -> str:
+        """Return the unique id of the entity."""
         return f"{self._uuid}/Device"
 
     @property
@@ -91,7 +94,7 @@ class OnyxEntity(CoordinatorEntity):
         return []
 
     @property
-    def _device(self):
+    def _device(self) -> Device | None:
         """Get the underlying device, or None if it is no longer known."""
         return self.api.device(self._uuid)
 
@@ -114,7 +117,7 @@ class OnyxEntity(CoordinatorEntity):
             return None
         return max(end_times) + self.api.config.additional_delay / 1000
 
-    def _schedule_animation_updates(self, values: list[NumericValue | None]):
+    def _schedule_animation_updates(self, values: list[NumericValue | None]) -> None:
         """Write the state while any of the values is animated, and at its end."""
         self._cancel_animation_updates()
         end_time = self._end_time(values)
@@ -139,19 +142,19 @@ class OnyxEntity(CoordinatorEntity):
         )
         _LOGGER.debug("animating device %s until %s", self._uuid, end_time)
 
-    def _cancel_animation_updates(self):
+    def _cancel_animation_updates(self) -> None:
         """Cancel the pending animation timers."""
         for unsub in self._animation_unsubs:
             unsub()
         self._animation_unsubs = []
 
     @callback
-    def _handle_animation_update(self, *args: Any):
+    def _handle_animation_update(self, *args: Any) -> None:
         """Write the interpolated state."""
         self.async_write_ha_state()
 
     @callback
-    def _handle_animation_end(self, *args: Any):
+    def _handle_animation_end(self, *args: Any) -> None:
         """Write the end state."""
         self._cancel_animation_updates()
         self.async_write_ha_state()

@@ -7,7 +7,9 @@ def is_supported(device_type: DeviceType) -> bool:
     """Check if the integration creates entities for the device type.
 
     This is the superset used by the device type sensor and the identify
-    button; the other platforms filter for their own device types."""
+    button; the other platforms filter for their own device types.
+
+    device_type: the ONYX device type to check"""
     return (
         device_type.is_shutter()
         or device_type.is_light()

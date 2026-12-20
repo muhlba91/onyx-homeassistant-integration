@@ -18,7 +18,7 @@ from onyx_client.data.update_status import UpdateStatus
 
 from ..api_connector import APIConnector
 from ..const import UPDATE_CONTEXT, UPDATE_INSTALL_TIMEOUT
-from ..sensors.onyx_center import center_device_info
+from .onyx_center import center_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,8 +30,7 @@ class OnyxUpdate(CoordinatorEntity, UpdateEntity):
     are not compared. The ONYX.CENTER checks for updates by itself, this
     entity never triggers a check. Installing restarts the ONYX.CENTER; the
     entity stays available and in progress until the ONYX.CENTER reports a
-    new version or is back after the restart, at most UPDATE_INSTALL_TIMEOUT.
-    """
+    new version or is back after the restart, at most UPDATE_INSTALL_TIMEOUT."""
 
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_supported_features = (
@@ -39,8 +38,10 @@ class OnyxUpdate(CoordinatorEntity, UpdateEntity):
     )
     _attr_title = "ONYX.CENTER"
 
-    def __init__(self, api: APIConnector):
-        """Initialize the update entity."""
+    def __init__(self, api: APIConnector) -> None:
+        """Initialize the update entity.
+
+        api: the API connector of the ONYX.CENTER"""
         super().__init__(api, context=UPDATE_CONTEXT)
         self.api = api
         self._installing: UpdateStatus | None = None
@@ -90,7 +91,10 @@ class OnyxUpdate(CoordinatorEntity, UpdateEntity):
         return status.available_version or status.current
 
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
-        """Return if an update is available; the versions are not semantic."""
+        """Return if an update is available; the versions are not semantic.
+
+        latest_version: the latest reported version
+        installed_version: the currently installed version"""
         status = self._status
         return status is not None and status.available_version is not None
 
@@ -113,8 +117,14 @@ class OnyxUpdate(CoordinatorEntity, UpdateEntity):
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
-        """Install the available update, which restarts the ONYX.CENTER."""
+        """Install the available update, which restarts the ONYX.CENTER.
+
+        version: optional target version requested by Home Assistant
+        backup: whether a backup was requested
+        kwargs: unused service call parameters"""
         status = self._status
+        if status is None:
+            raise HomeAssistantError("the ONYX.CENTER update status is unknown")
         drops = self.api.stream_drops
         if not await self.api.install_update():
             raise HomeAssistantError("the ONYX.CENTER did not start the update")
@@ -141,7 +151,7 @@ class OnyxUpdate(CoordinatorEntity, UpdateEntity):
         super()._handle_coordinator_update()
 
     @callback
-    def _handle_install_timeout(self, _now) -> None:
+    def _handle_install_timeout(self, _now: Any) -> None:
         """End an installation which did not change the reported status."""
         self._install_unsub = None
         _LOGGER.warning(

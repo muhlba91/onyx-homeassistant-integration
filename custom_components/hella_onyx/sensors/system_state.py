@@ -4,7 +4,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import EntityCategory
 from onyx_client.data.enum_value import EnumValue
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 
 class OnyxSensorSystemState(OnyxEntity, SensorEntity):
