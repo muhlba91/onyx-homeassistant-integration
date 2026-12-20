@@ -76,12 +76,15 @@ class OnyxEntity(CoordinatorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device information of the entity."""
-        return DeviceInfo(
+        info = DeviceInfo(
             identifiers={(DOMAIN, self._uuid)},
             name=self._name,
             manufacturer="Hella",
             model=self._type.string(),
         )
+        if self.api.center_device_id is not None:
+            info.via_device_id = self.api.center_device_id
+        return info
 
     @property
     def unique_id(self) -> str:

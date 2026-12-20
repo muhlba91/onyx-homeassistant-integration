@@ -26,6 +26,11 @@ class OnyxSensorDeviceType(OnyxEntity, SensorEntity):
         return "mdi:cellphone-link"
 
     @property
+    def entity_category(self) -> EntityCategory | None:
+        """Return the category of the entity."""
+        return EntityCategory.DIAGNOSTIC
+
+    @property
     def native_value(self) -> str | None:
         """Return the current value."""
         device = self._device
@@ -34,11 +39,6 @@ class OnyxSensorDeviceType(OnyxEntity, SensorEntity):
 
 class OnyxSensorUnknownDeviceType(OnyxSensorDeviceType):
     """ONYX Device Type Sensor of a device type the integration does not support."""
-
-    @property
-    def entity_category(self) -> EntityCategory | None:
-        """Return the category of the entity."""
-        return EntityCategory.DIAGNOSTIC
 
     @property
     def device_info(self) -> DeviceInfo:

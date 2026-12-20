@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
-from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
     LIGHT_LUX,
     PERCENTAGE,
@@ -72,6 +72,7 @@ class TestOnyxSensorWeatherHumidity:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.HUMIDITY
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 0
@@ -127,6 +128,7 @@ class TestOnyxSensorWeatherTemperature:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.TEMPERATURE
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 1
@@ -185,6 +187,7 @@ class TestOnyxSensorWeatherAirPressure:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.ATMOSPHERIC_PRESSURE
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 1
@@ -240,6 +243,7 @@ class TestOnyxSensorWeatherWindPeak:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.WIND_SPEED
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 1
@@ -297,6 +301,7 @@ class TestOnyxSensorWeatherSunBrightnessPeak:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.ILLUMINANCE
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 0
@@ -354,6 +359,7 @@ class TestOnyxSensorWeatherSunBrightnessSink:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.ILLUMINANCE
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 0
@@ -406,6 +412,7 @@ class TestOnyxSensorWeatherSunBrightness:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.ILLUMINANCE
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 0
@@ -456,6 +463,7 @@ class TestOnyxSensorWeatherWindSpeed:
 
     def test_device_class(self, entity):
         assert entity.device_class == SensorDeviceClass.WIND_SPEED
+        assert entity.state_class == SensorStateClass.MEASUREMENT
 
     def test_suggested_display_precision(self, entity):
         assert entity.suggested_display_precision == 1

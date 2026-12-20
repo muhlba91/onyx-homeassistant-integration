@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.typing import UNDEFINED
 from onyx_client.enum.device_type import DeviceType
 
 from custom_components.hella_onyx.const import DOMAIN
@@ -43,10 +44,13 @@ class TestOnyxEntity:
         assert entity.unique_id == "uuid/Device"
         assert entity.device_info == DeviceInfo(
             identifiers={(DOMAIN, "uuid")},
+            via_device_id="center_id",
             name="name",
             manufacturer="Hella",
             model="raffstore_90",
         )
+        api.center_device_id = None
+        assert entity.device_info.via_device_id is UNDEFINED
 
     def test_available(self, api, entity):
         api.last_update_success = True

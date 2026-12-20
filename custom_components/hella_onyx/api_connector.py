@@ -116,6 +116,7 @@ class APIConnector(DataUpdateCoordinator):
         self._silent = False
         # reconnects the integration did not request, e.g. a center restart
         self.stream_drops = 0
+        self.center_device_id: str | None = None
         self._update_lock = asyncio.Lock()
         self.__client: OnyxClient | None = None
 

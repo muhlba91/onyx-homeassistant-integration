@@ -3,6 +3,7 @@
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
+    SensorStateClass,
 )
 from homeassistant.const import (
     LIGHT_LUX,
@@ -24,6 +25,8 @@ WIND_SPEED_DIVISOR = 1000
 
 class OnyxSensorWeatherHumidity(OnyxEntity, SensorEntity):
     """ONYX Weather Humidity Sensor."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def name(self) -> str:
@@ -64,6 +67,8 @@ class OnyxSensorWeatherHumidity(OnyxEntity, SensorEntity):
 class OnyxSensorWeatherTemperature(OnyxEntity, SensorEntity):
     """ONYX Weather Temperature Sensor."""
 
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
     @property
     def name(self) -> str:
         """Return the display name of the sensor."""
@@ -102,6 +107,8 @@ class OnyxSensorWeatherTemperature(OnyxEntity, SensorEntity):
 
 class OnyxSensorWeatherAirPressure(OnyxEntity, SensorEntity):
     """ONYX Weather Air Pressure Sensor."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def name(self) -> str:
@@ -142,6 +149,8 @@ class OnyxSensorWeatherAirPressure(OnyxEntity, SensorEntity):
 class OnyxSensorWeatherWindPeak(OnyxEntity, SensorEntity):
     """ONYX Weather Wind Peak Sensor."""
 
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
     @property
     def name(self) -> str:
         """Return the display name of the sensor."""
@@ -180,6 +189,8 @@ class OnyxSensorWeatherWindPeak(OnyxEntity, SensorEntity):
 
 class OnyxSensorWeatherSunBrightness(OnyxEntity, SensorEntity):
     """ONYX Sun Brightness Sensor (current value, reported by sun tags)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def name(self) -> str:
@@ -220,6 +231,8 @@ class OnyxSensorWeatherSunBrightness(OnyxEntity, SensorEntity):
 class OnyxSensorWeatherSunBrightnessPeak(OnyxEntity, SensorEntity):
     """ONYX Weather Sun Brightness Peak Sensor."""
 
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
     @property
     def name(self) -> str:
         """Return the display name of the sensor."""
@@ -259,6 +272,8 @@ class OnyxSensorWeatherSunBrightnessPeak(OnyxEntity, SensorEntity):
 class OnyxSensorWeatherSunBrightnessSink(OnyxEntity, SensorEntity):
     """ONYX Weather Sun Brightness Sink Sensor."""
 
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
     @property
     def name(self) -> str:
         """Return the display name of the sensor."""
@@ -297,6 +312,8 @@ class OnyxSensorWeatherSunBrightnessSink(OnyxEntity, SensorEntity):
 
 class OnyxSensorWeatherWindSpeed(OnyxEntity, SensorEntity):
     """ONYX Weather Wind Speed Sensor."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def name(self) -> str:
