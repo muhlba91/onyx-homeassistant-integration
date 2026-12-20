@@ -34,6 +34,7 @@ def make_api(additional_delay: int = 1000, interpolation_frequency: int = 5):
         None,
     )
     api.now.return_value = NOW
+    api.center_device_id = "center_id"
     api.send_device_command_action = AsyncMock()
     api.send_device_command_properties = AsyncMock()
     return api

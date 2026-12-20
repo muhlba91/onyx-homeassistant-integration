@@ -38,6 +38,9 @@ class TestOnyxSensorDeviceType:
     def test_icon(self, entity):
         assert entity.icon == "mdi:cellphone-link"
 
+    def test_entity_category(self, entity):
+        assert entity.entity_category == EntityCategory.DIAGNOSTIC
+
     def test_name(self, entity):
         assert entity.name == "name Device Type"
 
@@ -85,6 +88,7 @@ class TestOnyxSensorUnknownDeviceType:
         assert entity.native_value is None
 
     def test_device_info(self, api, entity):
+        api.center_device_id = None
         api.device.return_value = Device(
             "uuid",
             "name",

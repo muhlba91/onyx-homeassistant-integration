@@ -4,18 +4,21 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import (
     CONF_ACCESS_TOKEN,
     CONF_FORCE_UPDATE,
     CONF_SCAN_INTERVAL,
 )
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hella_onyx import (
     DOMAIN,
     PLATFORMS,
     async_migrate_entry,
+    async_remove_config_entry_device,
     async_setup_entry,
     async_unload_entry,
 )
@@ -38,10 +41,14 @@ from custom_components.hella_onyx.const import (
 )
 from custom_components.hella_onyx.models import OnyxData
 
+from .helpers import FakeClient, shutter, snapshot
+
 
 def _mock_hass():
     hass = MagicMock()
-    hass.data = {}
+    registry = MagicMock()
+    registry.async_get_or_create.return_value = MagicMock(id="center_device_id")
+    hass.data = {dr.DATA_REGISTRY: registry}
     hass.config_entries.async_forward_entry_setups = AsyncMock(return_value=True)
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
     return hass
@@ -103,6 +110,7 @@ async def test_async_setup_entry_local_address(
     config = mock_api_connector_class.call_args.args[1]
     assert config.local_address == expected
     assert config.is_local is (expected is not None)
+    assert mock_api.center_device_id == "center_device_id"
     assert f"using the {api} API" in caplog.text
     assert "token_123" not in caplog.text
 
@@ -154,6 +162,89 @@ async def test_async_setup_entry_and_unload(
     assert unload_result is True
     hass.config_entries.async_unload_platforms.assert_called_once_with(
         mock_config_entry, PLATFORMS
+    )
+
+
+async def test_first_setup_links_devices_to_hub_without_deprecation_warnings(
+    hass, caplog
+):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        minor_version=4,
+        unique_id="fingerprint_123",
+        title="fingerprint_123",
+        data={
+            CONF_FINGERPRINT: "fingerprint_123",
+            CONF_ACCESS_TOKEN: "token_123",
+        },
+        options={},
+    )
+    entry.add_to_hass(hass)
+    client = FakeClient([snapshot(shutter("shutter_1"))])
+
+    with (
+        caplog.at_level(logging.WARNING),
+        patch("custom_components.hella_onyx.api_connector.create", return_value=client),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    registry = dr.async_get(hass)
+    center = registry.async_get_device_by_identifier(
+        (DOMAIN, "fingerprint_123"), entry.entry_id
+    )
+    child = registry.async_get_device_by_identifier(
+        (DOMAIN, "shutter_1"), entry.entry_id
+    )
+    assert center is not None
+    assert center.name == "ONYX.CENTER"
+    assert center.manufacturer == "Hella"
+    assert center.model == "ONYX.CENTER"
+    assert center.sw_version == "2.13.4"
+    assert child is not None
+    assert child.via_device_id == center.id
+
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno >= logging.WARNING and record.name != "homeassistant.loader"
+    ]
+    assert warnings == []
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_async_remove_config_entry_device(mock_config_entry):
+    hass = MagicMock()
+    api = MagicMock()
+    api.devices = {"dev1": MagicMock()}
+    api.config.fingerprint = "fingerprint_123"
+    object.__setattr__(mock_config_entry, "state", ConfigEntryState.LOADED)
+    mock_config_entry.runtime_data = OnyxData(api=api)
+
+    stale_device = MagicMock(identifiers={(DOMAIN, "removed")})
+    active_device = MagicMock(identifiers={(DOMAIN, "dev1")})
+    hub_device = MagicMock(identifiers={(DOMAIN, "fingerprint_123")})
+    other_domain = MagicMock(identifiers={("other", "dev1")})
+
+    assert await async_remove_config_entry_device(hass, mock_config_entry, stale_device)
+    assert not await async_remove_config_entry_device(
+        hass, mock_config_entry, active_device
+    )
+    assert not await async_remove_config_entry_device(
+        hass, mock_config_entry, hub_device
+    )
+    assert await async_remove_config_entry_device(hass, mock_config_entry, other_domain)
+
+
+async def test_async_remove_config_entry_device_unloaded(mock_config_entry):
+    hass = MagicMock()
+    object.__setattr__(mock_config_entry, "state", ConfigEntryState.NOT_LOADED)
+    stale_device = MagicMock(identifiers={(DOMAIN, "removed")})
+    assert not await async_remove_config_entry_device(
+        hass, mock_config_entry, stale_device
     )
 
 

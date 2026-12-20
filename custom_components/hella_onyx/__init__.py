@@ -2,7 +2,7 @@
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import (
     CONF_ACCESS_TOKEN,
     CONF_FORCE_UPDATE,
@@ -11,6 +11,8 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceEntry
 from onyx_client.exception.invalid_configuration import InvalidConfigurationException
 from onyx_client.utils.sanitize import protect
 
@@ -36,6 +38,7 @@ from .const import (
     DOMAIN,
 )
 from .models import OnyxData
+from .sensors.onyx_center import center_device_info
 
 _LOGGER = protect(logging.getLogger(__name__))
 
@@ -106,6 +109,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> bool
     onyx_api = APIConnector(hass, onyx_config, entry)
     await onyx_api.async_config_entry_first_refresh()
 
+    center_info = center_device_info(
+        onyx_api,
+        onyx_api.update_status.current if onyx_api.update_status else None,
+    )
+    center_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers=center_info.identifiers,
+        name=center_info.name,
+        manufacturer=center_info.manufacturer,
+        model=center_info.model,
+        sw_version=center_info.sw_version,
+    )
+    onyx_api.center_device_id = center_device.id
+
     entry.runtime_data = OnyxData(api=onyx_api)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -119,6 +136,26 @@ async def async_unload_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> boo
     hass: the Home Assistant instance
     entry: the config entry to unload"""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    config_entry: OnyxConfigEntry,
+    device_entry: DeviceEntry,
+) -> bool:
+    """Allow removing devices that are no longer reported by the ONYX.CENTER.
+
+    hass: the Home Assistant instance
+    config_entry: the config entry owning the device
+    device_entry: the device registry entry to check"""
+    if config_entry.state is not ConfigEntryState.LOADED:
+        return False
+    api = config_entry.runtime_data.api
+    active_ids = set(api.devices) | {api.config.fingerprint}
+    return not any(
+        domain == DOMAIN and identifier in active_ids
+        for domain, identifier in device_entry.identifiers
+    )
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
