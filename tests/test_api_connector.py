@@ -16,13 +16,12 @@ from onyx_client.client import OnyxClient
 from onyx_client.data.update_status import UpdateStatus
 from onyx_client.enum.action import Action
 from onyx_client.enum.verify_result import VerifyResult
-from onyx_client.group.group import Group
+from onyx_client.exception.invalid_configuration import InvalidConfigurationException
 from onyx_client.stream.events import (
     AutomationsChanged,
     DeviceAdded,
     DeviceChanged,
     DeviceRemoved,
-    GroupsChanged,
     Pulse,
     Resynced,
     UpdateChanged,
@@ -32,6 +31,7 @@ from custom_components.hella_onyx.api_connector import APIConnector, CommandExce
 from custom_components.hella_onyx.configuration import Configuration
 from custom_components.hella_onyx.const import (
     AUTOMATION_CONTEXT,
+    AUTOMATION_TIMEOUT,
     COMMAND_RETRY_DELAY_MAX,
     COMMAND_RETRY_DELAY_MIN,
     COMMAND_TIMEOUT,
@@ -45,6 +45,8 @@ from custom_components.hella_onyx.const import (
     STREAM_RESTART_DELAY,
     STREAM_SILENCE_TIMEOUT,
     UPDATE_CONTEXT,
+    UPDATE_INSTALL_REQUEST_TIMEOUT,
+    VERIFY_TIMEOUT,
 )
 
 from .helpers import MODULE, FakeClient, automation, shutter, snapshot
@@ -90,9 +92,13 @@ class TestAPIConnector:
         assert api.config == config
         assert api.update_interval.total_seconds() == 3600
         assert api.devices == {}
-        assert api.groups == {}
         assert api.data["automations"] == []
         assert api.data["update"] is None
+
+    async def test_init_scan_interval_zero_disables_polling(self, hass, config):
+        config.scan_interval = 0
+        api = APIConnector(hass, config)
+        assert api.update_interval is None
 
     async def test_client(self, hass, config):
         api = APIConnector(hass, config)
@@ -124,7 +130,6 @@ class TestAPIConnector:
         data = await api._async_update_data()
         assert client.verify.called
         assert list(data["devices"]) == ["a"]
-        assert list(data["groups"]) == ["group"]
         assert data["update"].current == "2.13.4"
         assert data["automations"] == []
         assert api.device("a").identifier == "a"
@@ -162,16 +167,94 @@ class TestAPIConnector:
             await api._async_update_data()
         assert api._stream_task is None
 
+    async def test_update_verify_invalid_config(self, api, client):
+        client.verify.side_effect = InvalidConfigurationException(
+            "INVALID_LOCAL_ADDRESS"
+        )
+        with pytest.raises(ConfigEntryError):
+            await api._async_update_data()
+        assert api._stream_task is None
+
+    @pytest.mark.parametrize("error", [ClientConnectionError("down"), TimeoutError()])
+    async def test_update_verify_error_reschedules_restart(self, api, client, error):
+        api._restarting = True
+        client.verify.side_effect = error
+        with (
+            patch(f"{MODULE}.async_call_later") as call_later,
+            pytest.raises(UpdateFailed),
+        ):
+            await api._async_update_data()
+        assert call_later.call_args.args[1] == STREAM_RESTART_DELAY
+
+    async def test_update_verify_timeout(self, api, client):
+        async def hang():
+            await asyncio.Event().wait()
+
+        client.verify.side_effect = hang
+        async with asyncio.timeout(2):
+            with (
+                patch(f"{MODULE}.VERIFY_TIMEOUT", 0.01),
+                pytest.raises(UpdateFailed),
+            ):
+                await api._async_update_data()
+
     async def test_update_without_snapshot(self, api, client):
         client.events = []
         with (
-            patch("custom_components.hella_onyx.api_connector.SNAPSHOT_TIMEOUT", 0),
+            patch("custom_components.hella_onyx.api_connector.SNAPSHOT_TIMEOUT", 0.01),
             pytest.raises(UpdateFailed),
         ):
             await api._async_update_data()
         assert client.close.called
         assert api._stream_task is None
         assert api._APIConnector__client is None
+
+    async def test_start_stream_fails_fast_on_auth_error(self, api, client, entry):
+        client.events = []
+        client.error = ClientResponseError(MagicMock(), (), status=401)
+        async with asyncio.timeout(2):
+            with pytest.raises(ConfigEntryAuthFailed):
+                await api._async_update_data()
+        assert not entry.async_start_reauth.called
+        assert api._stream_task is None
+
+    @pytest.mark.parametrize(
+        "error", [ClientConnectionError("down"), RuntimeError("boom")]
+    )
+    async def test_start_stream_fails_fast_on_stream_error(
+        self, api, client, error, caplog
+    ):
+        client.events = []
+        client.error = error
+        async with asyncio.timeout(2):
+            with pytest.raises(UpdateFailed):
+                await api._async_update_data()
+        assert api._stream_task is None
+        assert "event stream failed" in caplog.text
+        assert "restarting in" not in caplog.text
+
+    async def test_start_stream_fails_fast_on_early_eof(self, api, client):
+        async def empty_stream():
+            if False:
+                yield
+
+        client.stream = empty_stream
+        async with asyncio.timeout(2):
+            with pytest.raises(UpdateFailed, match="stopped before snapshot"):
+                await api._async_update_data()
+        assert api._stream_task is None
+
+    async def test_start_stream_cancellation_stops_stream(self, api, client):
+        client.events = []
+        task = asyncio.create_task(api._async_update_data())
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert api._stream_task is not None
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert api._stream_task is None
+        assert client.close.called
 
     async def test_stream_fails_unexpectedly(self, api, client):
         client.error = RuntimeError("boom")
@@ -182,6 +265,7 @@ class TestAPIConnector:
             await api._stream_task
         assert api._stream_task.exception() is None
         assert not api.last_update_success
+        assert api.stream_drops == 1
         assert listener.called
         hass, delay, restart = call_later.call_args.args
         assert hass is api.hass
@@ -298,6 +382,32 @@ class TestAPIConnector:
         await api._stop_stream()
         assert client.close.called
 
+    async def test_stop_stream_propagates_caller_cancellation(self, api, client):
+        gate = asyncio.Event()
+        exiting = asyncio.Event()
+
+        async def slow_stream():
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                exiting.set()
+                await gate.wait()
+                raise
+            yield
+
+        client.stream = slow_stream
+        api._stream_task = api.hass.async_create_background_task(
+            api._stream(), name="stream"
+        )
+        await asyncio.sleep(0)
+        stop_task = asyncio.create_task(api._stop_stream())
+        await exiting.wait()
+        stop_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await stop_task
+        gate.set()
+        await asyncio.sleep(0)
+
     async def test_stream_rejected_starts_reauth(self, api, client, entry):
         client.error = ClientResponseError(MagicMock(), (), status=401)
         await api._async_update_data()
@@ -310,7 +420,6 @@ class TestAPIConnector:
         await api._async_update_data()
         task = api._stream_task
         await api.async_shutdown()
-        await asyncio.sleep(0)
         assert client.close.called
         assert task.cancelled()
         assert api._stream_task is None
@@ -510,15 +619,19 @@ class TestAPIConnector:
             api._handle_event(DeviceAdded(shutter("a")))
             assert not reload.called
 
+    async def test_snapshot_copies_devices(self, api):
+        event = snapshot(shutter("a"))
+        original = dict(event.devices)
+        api._handle_event(event)
+        api._handle_event(DeviceRemoved("a"))
+        assert event.devices == original
+
     async def test_collections_changed(self, api):
         api._handle_event(snapshot(shutter("a"), automations=[automation("x")]))
-        groups = {"other": Group("other", "Other", [])}
-        api._handle_event(GroupsChanged(groups))
         automations = [automation("x")]
         api._handle_event(AutomationsChanged(automations))
         api._handle_event(UpdateChanged(UpdateStatus("2.14.0")))
         api._handle_event(Pulse(1.0))
-        assert api.groups == groups
         assert api.automations is automations
         assert api.data["update"].current == "2.14.0"
         assert api.update_status is api.data["update"]
@@ -574,6 +687,27 @@ class TestAPIConnector:
         assert not await api.set_automation_enabled("x", False)
         assert api.automations == automations
 
+    @pytest.mark.parametrize(
+        "error", [ClientConnectionError("down"), TimeoutError(), ValueError("bad")]
+    )
+    async def test_set_automation_enabled_error(self, api, client, error):
+        client.enable_automation = AsyncMock(side_effect=error)
+        with pytest.raises(HomeAssistantError) as ex:
+            await api.set_automation_enabled("x", True)
+        assert ex.value.__cause__ is None
+
+    async def test_set_automation_enabled_timeout(self, api, client):
+        async def hang(_identifier):
+            await asyncio.Event().wait()
+
+        client.enable_automation = AsyncMock(side_effect=hang)
+        async with asyncio.timeout(2):
+            with (
+                patch(f"{MODULE}.AUTOMATION_TIMEOUT", 0.01),
+                pytest.raises(HomeAssistantError),
+            ):
+                await api.set_automation_enabled("x", True)
+
     async def test_update_changed_updates_only_its_listeners(self, api):
         api._handle_event(snapshot(shutter("a")))
         update_listener = MagicMock()
@@ -592,15 +726,29 @@ class TestAPIConnector:
         assert await api.install_update() is result
         client.install_update.assert_called_once_with()
 
+    @pytest.mark.parametrize(
+        "error", [ClientConnectionError("down"), TimeoutError(), ValueError("bad")]
+    )
+    async def test_install_update_error(self, api, client, error):
+        client.install_update = AsyncMock(side_effect=error)
+        with pytest.raises(HomeAssistantError) as ex:
+            await api.install_update()
+        assert ex.value.__cause__ is None
+
+    async def test_install_update_timeout(self, api, client):
+        async def hang():
+            await asyncio.Event().wait()
+
+        client.install_update = AsyncMock(side_effect=hang)
+        async with asyncio.timeout(2):
+            with (
+                patch(f"{MODULE}.UPDATE_INSTALL_REQUEST_TIMEOUT", 0.01),
+                pytest.raises(HomeAssistantError),
+            ):
+                await api.install_update()
+
     async def test_now(self, api):
         assert api.now() == 1.5
-
-    async def test_get_timezone(self, api):
-        assert await api.get_timezone() == "Europe/Vienna"
-
-    async def test_get_timezone_fallback(self, api, client):
-        client.date_information.return_value = None
-        assert await api.get_timezone() == "UTC"
 
     async def test_send_device_command_action(self, api, client):
         await api.send_device_command_action("id", Action.STOP)
@@ -615,7 +763,6 @@ class TestAPIConnector:
         assert command.properties == {"target_position": 1}
 
     def test_command_exception_is_home_assistant_error(self):
-        """Automations can only continue on errors of this type."""
         assert issubclass(CommandException, HomeAssistantError)
 
     async def test_send_device_command_failed(self, api, client):
@@ -654,7 +801,7 @@ class TestAPIConnector:
             pytest.raises(CommandException) as ex,
         ):
             await api.send_device_command_action("id", Action.CLOSE)
-        assert isinstance(ex.value.__cause__, TimeoutError)
+        assert ex.value.__cause__ is None
         assert client.send_command.await_count == 2
 
     async def test_send_device_command_no_retry_on_success(self, api, client):
@@ -701,7 +848,6 @@ class TestAPIConnector:
         assert str(ex.value) == ("ONYX_ACTION_ERROR: rejected by the ONYX API")
 
     async def test_send_device_command_stale_cause_is_dropped(self, api, client):
-        """A timeout followed by a rejection is not the cause of the rejection."""
         client.send_command.side_effect = [TimeoutError(), False]
         with (
             patch(f"{MODULE}.asyncio.sleep"),
@@ -744,12 +890,10 @@ class TestAPIConnector:
             await api.send_device_command_action("id", Action.CLOSE)
         assert client.send_command.await_count == 1
         sleep.assert_not_called()
-        assert ex.value.__cause__ is error
+        assert ex.value.__cause__ is None
         assert str(ex.value).startswith(f"ONYX_ACTION_ERROR: {type(error).__name__}")
 
     async def test_send_device_command_timeout(self, api, client, caplog):
-        """A hanging attempt is cut after COMMAND_TIMEOUT and retried once."""
-
         async def hang(*args):
             await asyncio.Event().wait()
 
@@ -763,14 +907,13 @@ class TestAPIConnector:
             ):
                 await api.send_device_command_action("id", Action.CLOSE)
         assert client.send_command.await_count == 2
-        assert isinstance(ex.value.__cause__, TimeoutError)
+        assert ex.value.__cause__ is None
         assert str(ex.value) == "ONYX_ACTION_ERROR: timed out after 0.01 s"
         assert caplog.text.count("retrying") == 1
 
     async def test_send_device_command_client_timeout_keeps_description(
         self, api, client
     ):
-        """A TimeoutError raised by the client is not our attempt timeout."""
         client.send_command.side_effect = TimeoutError()
         with (
             patch(f"{MODULE}.asyncio.sleep"),
@@ -780,7 +923,6 @@ class TestAPIConnector:
         assert str(ex.value) == "ONYX_ACTION_ERROR: TimeoutError"
 
     async def test_send_device_command_invalid_url_not_retried(self, api, client):
-        """InvalidURL is a ClientError and a ValueError; it is deterministic."""
         error = InvalidURL("bad url")
         client.send_command.side_effect = error
         with (
@@ -790,7 +932,10 @@ class TestAPIConnector:
             await api.send_device_command_action("id", Action.CLOSE)
         assert client.send_command.await_count == 1
         sleep.assert_not_called()
-        assert ex.value.__cause__ is error
+        assert ex.value.__cause__ is None
 
-    def test_command_timeout_value(self):
+    def test_timeout_values(self):
         assert COMMAND_TIMEOUT == 10
+        assert VERIFY_TIMEOUT == 15
+        assert AUTOMATION_TIMEOUT == 15
+        assert UPDATE_INSTALL_REQUEST_TIMEOUT == 30

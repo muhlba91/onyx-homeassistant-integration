@@ -21,13 +21,17 @@ async def async_setup_entry(
     entry: OnyxConfigEntry,
     async_add_entities: Callable,
     discovery_info: DiscoveryInfoType | None = None,
-):
-    """Set up the ONYX button platform."""
+) -> None:
+    """Set up the ONYX button platform.
+
+    hass: the Home Assistant instance
+    entry: the config entry being set up
+    async_add_entities: callback to register entities
+    discovery_info: optional discovery metadata"""
     api = entry.runtime_data.api
-    timezone = entry.runtime_data.timezone
 
     buttons = [
-        OnyxButtonIdentify(api, timezone, device.name, device.device_type, device_id)
+        OnyxButtonIdentify(api, device.name, device.device_type, device_id)
         for device_id, device in filter(
             lambda item: (
                 is_supported(item[1].device_type) and Action.WINK in item[1].actions

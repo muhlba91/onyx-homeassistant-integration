@@ -3,10 +3,13 @@
   "config": {
     "abort": {
       "already_configured": "This ONYX.CENTER fingerprint is already configured.",
-      "reauth_successful": "Re-authentication was successful."
+      "reauth_successful": "Re-authentication was successful.",
+      "wrong_account": "The provided credentials belong to a different ONYX.CENTER."
     },
     "error": {
       "invalid_code": "The provided code could not be exchanged for access credentials.",
+      "invalid_local_address": "The local address must be a valid IP address or hostname (with optional port).",
+      "missing_credentials": "Specify either an API code or both a fingerprint and an access token.",
       "cannot_connect": "The ONYX.CENTER could not be reached.",
       "invalid_auth": "The fingerprint or access token is invalid.",
       "api_version_unsupported": "The ONYX.CENTER does not support API v6. Please update its firmware.",
@@ -22,9 +25,9 @@
           "local_address": "Local IP Address (optional)"
         },
         "data_description": {
-          "code": "Either specify the API Code from the ONYX app, or a fingerprint & token pair!",
-          "fingerprint": "Attention: if you specify an API code, fingerprint & token are ignored!",
-          "local_address": "Attention: if a local address is specified, the integration will not attempt to connect via the public API! Leave empty to use the cloud API."
+          "code": "Either specify the API Code from the ONYX app, or a fingerprint and token pair.",
+          "fingerprint": "If you specify an API code, fingerprint and token are ignored.",
+          "local_address": "If a local address is specified, the integration will not attempt to connect via the cloud API. Leave empty to use the cloud API."
         }
       },
       "options": {
@@ -46,6 +49,9 @@
     }
   },
   "options": {
+    "error": {
+      "invalid_local_address": "The local address must be a valid IP address or hostname (with optional port)."
+    },
     "step": {
       "init": {
         "title": "Set Device Options",

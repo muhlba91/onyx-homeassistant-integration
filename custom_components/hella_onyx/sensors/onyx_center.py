@@ -11,7 +11,9 @@ def center_device_info(api: APIConnector, sw_version: str | None = None) -> Devi
 
     An unknown version is left out, as None would clear the version which
     another entity of the device registered.
-    """
+
+    api: the API connector of the ONYX.CENTER
+    sw_version: the reported software version, if known"""
     info = DeviceInfo(
         identifiers={(DOMAIN, api.config.fingerprint)},
         name="ONYX.CENTER",
@@ -19,5 +21,5 @@ def center_device_info(api: APIConnector, sw_version: str | None = None) -> Devi
         model="ONYX.CENTER",
     )
     if sw_version is not None:
-        info["sw_version"] = sw_version
+        info.sw_version = sw_version
     return info

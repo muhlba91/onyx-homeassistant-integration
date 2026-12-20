@@ -12,7 +12,14 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
+
+# ONYX reports temperature in tenths of a degree Celsius
+TEMPERATURE_DIVISOR = 10
+# ONYX reports air pressure in Pascals; convert to hPa
+AIR_PRESSURE_DIVISOR = 100
+# ONYX reports wind speed in mm/s; convert to m/s
+WIND_SPEED_DIVISOR = 1000
 
 
 class OnyxSensorWeatherHumidity(OnyxEntity, SensorEntity):
@@ -90,7 +97,7 @@ class OnyxSensorWeatherTemperature(OnyxEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current value."""
-        return self._numeric_value("temperature", 10)
+        return self._numeric_value("temperature", TEMPERATURE_DIVISOR)
 
 
 class OnyxSensorWeatherAirPressure(OnyxEntity, SensorEntity):
@@ -129,7 +136,7 @@ class OnyxSensorWeatherAirPressure(OnyxEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current value."""
-        return self._numeric_value("air_pressure", 100)
+        return self._numeric_value("air_pressure", AIR_PRESSURE_DIVISOR)
 
 
 class OnyxSensorWeatherWindPeak(OnyxEntity, SensorEntity):
@@ -168,7 +175,7 @@ class OnyxSensorWeatherWindPeak(OnyxEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current value."""
-        return self._numeric_value("wind_peak", 1000)
+        return self._numeric_value("wind_peak", WIND_SPEED_DIVISOR)
 
 
 class OnyxSensorWeatherSunBrightness(OnyxEntity, SensorEntity):
@@ -324,4 +331,4 @@ class OnyxSensorWeatherWindSpeed(OnyxEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current value."""
-        return self._numeric_value("wind_speed", 1000)
+        return self._numeric_value("wind_speed", WIND_SPEED_DIVISOR)

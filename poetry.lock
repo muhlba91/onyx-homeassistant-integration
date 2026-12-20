@@ -3093,18 +3093,19 @@ completion = ["shtab (>=1.11)"]
 
 [[package]]
 name = "onyx-client"
-version = "12.0.2"
+version = "13.0.0"
 description = "HTTP Client for Hella's ONYX.CENTER API."
 optional = false
 python-versions = "<3.15,>=3.14"
 groups = ["main"]
 files = [
-    {file = "onyx_client-12.0.2-py3-none-any.whl", hash = "sha256:d1b6b9415560c5977204bc9a7d5b1ba5312e78110ecb989a8c0d2dfdfe65512c"},
-    {file = "onyx_client-12.0.2.tar.gz", hash = "sha256:d71ea115dd42d6bb49e9583aae009fcf735d159a853285980eadffe1ce3656ce"},
+    {file = "onyx_client-13.0.0-py3-none-any.whl", hash = "sha256:620c4b65a0132d3bde5a8905a8951209a873052543be49232a95e219654e73fa"},
+    {file = "onyx_client-13.0.0.tar.gz", hash = "sha256:a3b9aab59847901a9fd771cf180770693c865d7e112bccf12492f91cff04c35b"},
 ]
 
 [package.dependencies]
 aiohttp = ">=3.14.5,<4.0.0"
+multidict = ">=4.5,<8.0"
 
 [[package]]
 name = "orjson"
@@ -5517,4 +5518,4 @@ ifaddr = ">=0.1.7"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14.2,<3.15"
-content-hash = "01bbe49e47c0c697fef33ff7e5c8477bc817c34649ce1a267a3c0a54d3a89f24"
+content-hash = "764d6c4857085081ff1560ed190085bf6b36410e71701588ddb5d29de3a2b39e"

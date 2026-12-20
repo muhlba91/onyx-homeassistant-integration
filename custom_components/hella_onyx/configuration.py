@@ -1,15 +1,18 @@
 """Configuration of the ONYX integration."""
 
+from onyx_client.configuration.configuration import (
+    normalize_local_address as _normalize_local_address,
+)
+
 
 def normalize_local_address(value: object) -> str | None:
-    """Return the local address stripped, or None if it is empty or not set.
+    """Return the validated local address stripped, or None if empty or unset.
 
-    An empty address must not select the local API: the client would build a
-    cloud URL while disabling the TLS verification.
-    """
-    if not isinstance(value, str):
-        return None
-    return value.strip() or None
+    Delegates validation to onyx-client so cloud and local URL rules stay aligned.
+    Raises InvalidConfigurationException on invalid input.
+
+    value: the local address string or None"""
+    return _normalize_local_address(value)
 
 
 class Configuration:
@@ -17,18 +20,29 @@ class Configuration:
 
     def __init__(
         self,
-        scan_interval,
-        min_dim_duration,
-        max_dim_duration,
-        additional_delay,
-        interpolation_frequency,
-        closed_tolerance,
-        moving_timeout,
-        fingerprint,
-        token,
-        local_address,
-    ):
-        """Initialize the configuration."""
+        scan_interval: int,
+        min_dim_duration: int,
+        max_dim_duration: int,
+        additional_delay: int,
+        interpolation_frequency: int,
+        closed_tolerance: int,
+        moving_timeout: int,
+        fingerprint: str,
+        token: str,
+        local_address: str | None,
+    ) -> None:
+        """Initialize the configuration.
+
+        scan_interval: interval in minutes to resync the event stream
+        min_dim_duration: minimum dim duration in milliseconds
+        max_dim_duration: maximum dim duration in milliseconds
+        additional_delay: additional animation delay in milliseconds
+        interpolation_frequency: interpolation update interval in seconds
+        closed_tolerance: shutter closed tolerance in percent
+        moving_timeout: maximum expected moving duration in seconds
+        fingerprint: the ONYX.CENTER fingerprint
+        token: the ONYX API access token
+        local_address: optional local address of the ONYX.CENTER"""
         self.scan_interval = scan_interval
         self.min_dim_duration = min_dim_duration
         self.max_dim_duration = max_dim_duration
@@ -46,6 +60,17 @@ class Configuration:
         return self.local_address is not None
 
     def __str__(self) -> str:
-        return f"Configuration(scan_interval={self.scan_interval}, min_dim_duration={self.min_dim_duration}, max_dim_duration={self.max_dim_duration}, additional_delay={self.additional_delay}, interpolation_frequency={self.interpolation_frequency}, closed_tolerance={self.closed_tolerance}, moving_timeout={self.moving_timeout}, fingerprint={self.fingerprint}, local_address={self.local_address})"
+        """Return a string representation without the access token."""
+        return (
+            f"Configuration(scan_interval={self.scan_interval}, "
+            f"min_dim_duration={self.min_dim_duration}, "
+            f"max_dim_duration={self.max_dim_duration}, "
+            f"additional_delay={self.additional_delay}, "
+            f"interpolation_frequency={self.interpolation_frequency}, "
+            f"closed_tolerance={self.closed_tolerance}, "
+            f"moving_timeout={self.moving_timeout}, "
+            f"fingerprint={self.fingerprint}, "
+            f"local_address={self.local_address})"
+        )
 
     __repr__ = __str__

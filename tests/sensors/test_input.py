@@ -33,7 +33,7 @@ class TestOnyxBinarySensorInput:
 
     @pytest.fixture
     def entity(self, api):
-        yield OnyxBinarySensorInput(api, "UTC", "name", DeviceType.INPUT, "uuid")
+        yield OnyxBinarySensorInput(api, "name", DeviceType.INPUT, "uuid")
 
     def test_properties(self, entity):
         assert entity.name == "name"

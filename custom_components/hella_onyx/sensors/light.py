@@ -24,7 +24,7 @@ from ..const import (
     DEFAULT_MAX_COLOR_TEMPERATURE,
     DEFAULT_MIN_COLOR_TEMPERATURE,
 )
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,19 +33,22 @@ class OnyxLight(OnyxEntity, LightEntity):
     """A light entity.
 
     RGBW lights (experimental) show either a color (hue and saturation) or a
-    white tone (color temperature), as reported by the ONYX.CENTER.
-    """
+    white tone (color temperature), as reported by the ONYX.CENTER."""
 
     def __init__(
         self,
         api: APIConnector,
-        timezone: str,
         name: str,
         device_type: DeviceType,
         uuid: str,
-    ):
-        """Initialize a light entity."""
-        super().__init__(api, timezone, name, device_type, uuid)
+    ) -> None:
+        """Initialize a light entity.
+
+        api: the API connector of the ONYX.CENTER
+        name: the display name of the light
+        device_type: the ONYX device type
+        uuid: the unique device identifier"""
+        super().__init__(api, name, device_type, uuid)
 
     @property
     def icon(self) -> str:
@@ -54,16 +57,16 @@ class OnyxLight(OnyxEntity, LightEntity):
 
     @property
     def name(self) -> str:
-        """Return the display name of the sensor."""
+        """Return the display name of the light."""
         return self._name
 
     @property
     def unique_id(self) -> str:
-        """Return the unique id of the sensor."""
+        """Return the unique id of the light."""
         return f"{self._uuid}/Light"
 
     @property
-    def supported_features(self):
+    def supported_features(self) -> LightEntityFeature:
         """Flag supported features."""
         return LightEntityFeature(0)
 
@@ -115,21 +118,31 @@ class OnyxLight(OnyxEntity, LightEntity):
     @property
     def brightness(self) -> int | None:
         """Return the brightness of this light between 0..255."""
+        if self._type == DeviceType.BASIC_LIGHT:
+            return None
         brightness = self._actual_brightness
-        if not brightness or not brightness.maximum:
-            return 0
-        return round(self._effective_brightness() / brightness.maximum * 255)
+        value = self._effective_brightness()
+        if not brightness or not brightness.maximum or value is None:
+            return None
+        return max(0, min(255, round(value / brightness.maximum * 255)))
 
     @property
     def is_on(self) -> bool | None:
         """Return whether the light is turned on."""
-        if not self._actual_brightness:
+        value = self._effective_brightness()
+        if value is None:
             return None
-        return self._effective_brightness() > 0
+        return value > 0
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turns the light on."""
-        brightness_attribute = kwargs.pop(ATTR_BRIGHTNESS, None)
+        """Turn the light on.
+
+        kwargs: optional brightness, color or color temperature attributes"""
+        brightness_attribute = (
+            None
+            if self._type == DeviceType.BASIC_LIGHT
+            else kwargs.pop(ATTR_BRIGHTNESS, None)
+        )
         properties = self._color_properties(
             kwargs.pop(ATTR_HS_COLOR, None), kwargs.pop(ATTR_COLOR_TEMP_KELVIN, None)
         )
@@ -161,7 +174,9 @@ class OnyxLight(OnyxEntity, LightEntity):
             )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turns the light off."""
+        """Turn the light off.
+
+        kwargs: unused service call parameters"""
         _LOGGER.debug(
             "turning light %s off",
             self._uuid,
@@ -189,8 +204,7 @@ class OnyxLight(OnyxEntity, LightEntity):
         """The hue at the current ONYX.CENTER time, if known.
 
         Hue animations take the shortest way around the color wheel, e.g.
-        from 350 over 0 to 10 degrees.
-        """
+        from 350 over 0 to 10 degrees."""
         hue = self._value("actual_hue")
         if hue is None:
             return None
@@ -221,11 +235,10 @@ class OnyxLight(OnyxEntity, LightEntity):
 
     def _color_properties(
         self, hs_color: tuple[float, float] | None, kelvin: int | None
-    ) -> dict:
+    ) -> dict[str, int]:
         """The properties to set the color or white tone of an RGBW light.
 
-        Home Assistant passes one of both; a color wins over a white tone.
-        """
+        Home Assistant passes one of both; a color wins over a white tone."""
         if self._type != DeviceType.RGBW_LIGHT:
             return {}
         if hs_color is not None:
@@ -246,17 +259,18 @@ class OnyxLight(OnyxEntity, LightEntity):
         device = self._device
         return device.actual_brightness if device else None
 
-    def _effective_brightness(self) -> float:
-        """The brightness at the current ONYX.CENTER time; unknown is 0."""
+    def _effective_brightness(self) -> float | None:
+        """The brightness at the current ONYX.CENTER time, if known."""
         brightness = self._actual_brightness
-        value = brightness.effective_value(self.api.now()) if brightness else None
-        return 0 if value is None else value
+        return brightness.effective_value(self.api.now()) if brightness else None
 
     def _get_dim_duration(self, target: int, maximum: int) -> int:
         """Get the dim duration within the configured and the device's range."""
+        current = self._effective_brightness()
+        current_value = 0 if current is None else current
         duration = abs(
             int(
-                abs(target - self._effective_brightness())
+                abs(target - current_value)
                 / maximum
                 * (self.api.config.max_dim_duration - self.api.config.min_dim_duration)
                 + self.api.config.min_dim_duration
@@ -281,8 +295,11 @@ def _shortest_hue_path(animation: AnimationValue) -> AnimationValue:
     for keyframe in animation.keyframes:
         value = keyframe.value
         if value is not None:
-            value = previous + (value - previous + 180) % 360 - 180
-            previous = value
+            if previous is None:
+                previous = value
+            else:
+                value = previous + (value - previous + 180) % 360 - 180
+                previous = value
         keyframes.append(
             AnimationKeyframe(
                 value, keyframe.duration, keyframe.delay, keyframe.interpolation

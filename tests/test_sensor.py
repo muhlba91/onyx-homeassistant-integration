@@ -2,7 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from homeassistant.config_entries import ConfigEntry
 from onyx_client.data.device_mode import DeviceMode
 from onyx_client.data.enum_value import EnumValue
@@ -25,7 +24,6 @@ from custom_components.hella_onyx.sensors.device_type import (
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -106,13 +104,13 @@ async def test_async_setup_entry(mock_hass):
             [],
         ),
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert async_add_entries.update_before_add is False
-    assert [entry.unique_id for entry in async_add_entries.data] == [
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    add_entities.assert_called_once()
+    entities = add_entities.call_args.args[0]
+    assert [entry.unique_id for entry in entities] == [
         "shutter/DeviceType",
         "shutter/ActiveCommand",
         "light/DeviceType",
@@ -126,16 +124,14 @@ async def test_async_setup_entry(mock_hass):
         "weather/SunBrightnessSink",
         "none/DeviceType",
     ]
-    assert isinstance(async_add_entries.data[-1], OnyxSensorUnknownDeviceType)
-    for entry in async_add_entries.data:
+    assert isinstance(entities[-1], OnyxSensorUnknownDeviceType)
+    for entry in entities:
         assert entry.api == api
-        assert entry.timezone == "UTC"
         assert entry._type is not None
         assert entry._name == "name"
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry_v6_devices(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -179,11 +175,12 @@ async def test_async_setup_entry_v6_devices(mock_hass):
             input_active=EnumValue("false", ["true", "false"], True),
         ),
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert [entry.unique_id for entry in async_add_entries.data] == [
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    entities = add_entities.call_args.args[0]
+    assert [entry.unique_id for entry in entities] == [
         "pergola/DeviceType",
         "pergola/Temperature",
         "pergola/Humidity",
@@ -196,7 +193,6 @@ async def test_async_setup_entry_v6_devices(mock_hass):
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry_with_no_humidity_and_pressure(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -246,27 +242,22 @@ async def test_async_setup_entry_with_no_humidity_and_pressure(mock_hass):
     api.devices = {
         "weather": weather,
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert len(async_add_entries.data) == 5
-    assert async_add_entries.data[0]._uuid == "weather"
-    assert async_add_entries.data[0].unique_id == "weather/DeviceType"
-    assert async_add_entries.data[1]._uuid == "weather"
-    assert async_add_entries.data[1].unique_id == "weather/Temperature"
-    assert async_add_entries.data[2]._uuid == "weather"
-    assert async_add_entries.data[2].unique_id == "weather/WindPeak"
-    assert async_add_entries.data[3]._uuid == "weather"
-    assert async_add_entries.data[3].unique_id == "weather/SunBrightnessPeak"
-    assert async_add_entries.data[4]._uuid == "weather"
-    assert async_add_entries.data[4].unique_id == "weather/SunBrightnessSink"
-    # no humidity, no air_pressure sensors expected
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    add_entities.assert_called_once()
+    entities = add_entities.call_args.args[0]
+    assert [entry.unique_id for entry in entities] == [
+        "weather/DeviceType",
+        "weather/Temperature",
+        "weather/WindPeak",
+        "weather/SunBrightnessPeak",
+        "weather/SunBrightnessSink",
+    ]
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry_tags(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -302,12 +293,12 @@ async def test_async_setup_entry_tags(mock_hass):
             NumericValue(53, 0, 100, True),
         ),
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert [entry.unique_id for entry in async_add_entries.data] == [
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    entities = add_entities.call_args.args[0]
+    assert [entry.unique_id for entry in entities] == [
         "sun/DeviceType",
         "sun/SunBrightnessPeak",
         "sun/SunBrightnessSink",
@@ -316,15 +307,13 @@ async def test_async_setup_entry_tags(mock_hass):
         "temperature/Temperature",
         "temperature/Humidity",
     ]
-    for entry in async_add_entries.data:
+    for entry in entities:
         assert entry.api == api
-        assert entry.timezone == "UTC"
         assert entry._type is not None
         assert entry._name == "name"
 
 
 @patch("homeassistant.core.HomeAssistant")
-@pytest.mark.asyncio
 async def test_async_setup_entry_filter_all(mock_hass):
     config_entry = ConfigEntry(
         version=1,
@@ -350,21 +339,8 @@ async def test_async_setup_entry_filter_all(mock_hass):
         # unsupported type that exposes weather-like attributes: must be filtered
         "unknown": MagicMock(device_type=DeviceType.CLICK),
     }
-    config_entry.runtime_data = OnyxData(api=api, config=MagicMock(), timezone="UTC")
-    async_add_entries = AsyncAddEntries()
+    config_entry.runtime_data = OnyxData(api=api)
+    add_entities = MagicMock()
 
-    await async_setup_entry(mock_hass, config_entry, async_add_entries.call)
-    assert async_add_entries.called_async_add_entities
-    assert len(async_add_entries.data) == 0
-
-
-class AsyncAddEntries:
-    def __init__(self):
-        self.called_async_add_entities = False
-        self.data = []
-        self.update_before_add = None
-
-    def call(self, data, boolean=False):
-        self.data = data
-        self.called_async_add_entities = True
-        self.update_before_add = boolean
+    await async_setup_entry(mock_hass, config_entry, add_entities)
+    add_entities.assert_called_once_with([])

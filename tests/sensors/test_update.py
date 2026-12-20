@@ -6,6 +6,7 @@ import pytest
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntityFeature
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.typing import UNDEFINED
 from onyx_client.data.update_status import UpdateStatus
 
 from custom_components.hella_onyx.const import (
@@ -51,13 +52,13 @@ class TestOnyxUpdate:
 
     def test_device_info(self, api, entity):
         info = entity.device_info
-        assert info["identifiers"] == {(DOMAIN, "finger")}
-        assert info["name"] == "ONYX.CENTER"
-        assert info["manufacturer"] == "Hella"
-        assert info["model"] == "ONYX.CENTER"
-        assert info["sw_version"] == CURRENT
+        assert info.identifiers == {(DOMAIN, "finger")}
+        assert info.name == "ONYX.CENTER"
+        assert info.manufacturer == "Hella"
+        assert info.model == "ONYX.CENTER"
+        assert info.sw_version == CURRENT
         api.update_status = None
-        assert "sw_version" not in entity.device_info
+        assert entity.device_info.sw_version is UNDEFINED
 
     def test_update_available(self, entity):
         assert entity.installed_version == CURRENT
@@ -117,6 +118,17 @@ class TestOnyxUpdate:
             pytest.raises(HomeAssistantError),
         ):
             await entity.async_install(None, False)
+        assert not call_later.called
+        assert not entity.in_progress
+
+    async def test_install_unknown_status(self, api, entity):
+        api.update_status = None
+        with (
+            patch(f"{MODULE}.async_call_later") as call_later,
+            pytest.raises(HomeAssistantError),
+        ):
+            await entity.async_install(None, False)
+        assert not api.install_update.called
         assert not call_later.called
         assert not entity.in_progress
 

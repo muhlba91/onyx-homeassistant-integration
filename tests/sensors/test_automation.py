@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.typing import UNDEFINED
 from onyx_client.data.automation import Automation
 
 from custom_components.hella_onyx.const import AUTOMATION_CONTEXT, DOMAIN
@@ -50,10 +51,10 @@ class TestOnyxAutomationSwitch:
 
     def test_device_info(self, entity):
         info = entity.device_info
-        assert info["identifiers"] == {(DOMAIN, "finger")}
-        assert info["name"] == "ONYX.CENTER"
+        assert info.identifiers == {(DOMAIN, "finger")}
+        assert info.name == "ONYX.CENTER"
         # None would clear the version registered by the update entity
-        assert "sw_version" not in info
+        assert info.sw_version is UNDEFINED
 
     def test_state(self, api, entity):
         assert entity.available

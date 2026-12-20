@@ -10,9 +10,12 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryError
+from onyx_client.exception.invalid_configuration import InvalidConfigurationException
 from onyx_client.utils.sanitize import protect
 
 from .api_connector import APIConnector
+from .config_flow import OnyxFlowHandler
 from .configuration import Configuration, normalize_local_address
 from .const import (
     CONF_ADDITIONAL_DELAY,
@@ -50,10 +53,16 @@ type OnyxConfigEntry = ConfigEntry[OnyxData]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> bool:
-    """Set up ONYX from a config entry."""
+    """Set up ONYX from a config entry.
+
+    hass: the Home Assistant instance
+    entry: the config entry to set up"""
     fingerprint = entry.data[CONF_FINGERPRINT]
     token = entry.data[CONF_ACCESS_TOKEN]
-    local_address = normalize_local_address(entry.options.get(CONF_LOCAL_ADDRESS))
+    try:
+        local_address = normalize_local_address(entry.options.get(CONF_LOCAL_ADDRESS))
+    except InvalidConfigurationException as ex:
+        raise ConfigEntryError(f"invalid local address: {ex}") from ex
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     interpolation_frequency = entry.options.get(
         CONF_INTERPOLATION_FREQUENCY, DEFAULT_INTERPOLATION_FREQUENCY
@@ -96,35 +105,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> bool
     )
     onyx_api = APIConnector(hass, onyx_config, entry)
     await onyx_api.async_config_entry_first_refresh()
-    onyx_timezone = await onyx_api.get_timezone()
 
-    entry.runtime_data = OnyxData(
-        api=onyx_api,
-        config=onyx_config,
-        timezone=onyx_timezone,
-    )
+    entry.runtime_data = OnyxData(api=onyx_api)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> None:
-    """Reload the config entry when it changed."""
-    await hass.config_entries.async_reload(entry.entry_id)
-
-
 async def async_unload_entry(hass: HomeAssistant, entry: OnyxConfigEntry) -> bool:
-    """Unload a config entry."""
+    """Unload a config entry.
+
+    hass: the Home Assistant instance
+    entry: the config entry to unload"""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_migrate_entry(hass, config_entry: ConfigEntry) -> bool:
-    """Migrate old entry."""
+async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+    """Migrate old config entries to the current version.
+
+    hass: the Home Assistant instance
+    config_entry: the config entry to migrate"""
     _LOGGER.debug(
         "migrating from version %d.%d", config_entry.version, config_entry.minor_version
     )
+
+    if config_entry.version > OnyxFlowHandler.VERSION:
+        _LOGGER.error(
+            "cannot downgrade config entry from version %d.%d",
+            config_entry.version,
+            config_entry.minor_version,
+        )
+        return False
 
     if config_entry.version == 1:
         old_data = {**config_entry.data}
@@ -147,26 +159,28 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry) -> bool:
         )
 
     if config_entry.version == 2:
-        old_data = {**config_entry.data}
+        old_values = {**config_entry.data, **config_entry.options}
 
         new_data = {
-            CONF_FINGERPRINT: old_data.get(CONF_FINGERPRINT),
-            CONF_ACCESS_TOKEN: old_data.get(CONF_ACCESS_TOKEN),
+            CONF_FINGERPRINT: config_entry.data.get(CONF_FINGERPRINT),
+            CONF_ACCESS_TOKEN: config_entry.data.get(CONF_ACCESS_TOKEN),
         }
         new_options = {
-            CONF_SCAN_INTERVAL: old_data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-            CONF_INTERPOLATION_FREQUENCY: old_data.get(
+            CONF_SCAN_INTERVAL: old_values.get(
+                CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+            ),
+            CONF_INTERPOLATION_FREQUENCY: old_values.get(
                 CONF_INTERPOLATION_FREQUENCY, DEFAULT_INTERPOLATION_FREQUENCY
             ),
-            CONF_MIN_DIM_DURATION: old_data.get(
+            CONF_MIN_DIM_DURATION: old_values.get(
                 CONF_MIN_DIM_DURATION, DEFAULT_MIN_DIM_DURATION
             ),
-            CONF_MAX_DIM_DURATION: old_data.get(
+            CONF_MAX_DIM_DURATION: old_values.get(
                 CONF_MAX_DIM_DURATION, DEFAULT_MAX_DIM_DURATION
             ),
         }
-        if old_data.get(CONF_LOCAL_ADDRESS):
-            new_options[CONF_LOCAL_ADDRESS] = old_data[CONF_LOCAL_ADDRESS]
+        if old_values.get(CONF_LOCAL_ADDRESS):
+            new_options[CONF_LOCAL_ADDRESS] = old_values[CONF_LOCAL_ADDRESS]
         hass.config_entries.async_update_entry(
             config_entry, data=new_data, options=new_options, version=3, minor_version=1
         )
@@ -195,6 +209,19 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry) -> bool:
         hass.config_entries.async_update_entry(
             config_entry, options=new_options, minor_version=3
         )
+
+    if config_entry.version == 3 and config_entry.minor_version < 4:
+        update_kwargs: dict[str, object] = {"minor_version": 4}
+        fingerprint = config_entry.data.get(CONF_FINGERPRINT)
+        if config_entry.unique_id is None and fingerprint:
+            existing_ids = {
+                entry.unique_id
+                for entry in hass.config_entries.async_entries(DOMAIN)
+                if entry.entry_id != config_entry.entry_id
+            }
+            if fingerprint not in existing_ids:
+                update_kwargs["unique_id"] = fingerprint
+        hass.config_entries.async_update_entry(config_entry, **update_kwargs)
 
     _LOGGER.info(
         "migration to version %d.%d successful",

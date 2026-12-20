@@ -4,7 +4,7 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from ..sensors.onyx_entity import OnyxEntity
+from .onyx_entity import OnyxEntity
 
 
 class OnyxSensorDeviceType(OnyxEntity, SensorEntity):
@@ -46,7 +46,7 @@ class OnyxSensorUnknownDeviceType(OnyxSensorDeviceType):
         device_info = super().device_info
         raw_type = self.native_value
         if raw_type is not None:
-            device_info["model"] = raw_type
+            device_info.model = raw_type
         return device_info
 
     @property

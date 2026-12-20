@@ -12,6 +12,8 @@ CONF_CLOSED_TOLERANCE = "closed_tolerance"
 CONF_MOVING_TIMEOUT = "moving_timeout"
 
 DEFAULT_SCAN_INTERVAL = 60
+MIN_SCAN_INTERVAL = 0
+MAX_SCAN_INTERVAL = 720
 DEFAULT_ADDITIONAL_DELAY = 1000
 DEFAULT_MIN_DIM_DURATION = 200
 DEFAULT_MAX_DIM_DURATION = 2000
@@ -36,8 +38,14 @@ DEFAULT_MAX_COLOR_TEMPERATURE = 10500
 COLOR_MODE_TEMPERATURE = "temperature"
 
 SNAPSHOT_TIMEOUT = 30
+# the longest wait (in s) for the initial verify check
+VERIFY_TIMEOUT = 15
 # the longest wait (in s) for the response to one attempt of a command
 COMMAND_TIMEOUT = 10
+# the longest wait (in s) for enabling or disabling an automation
+AUTOMATION_TIMEOUT = 15
+# the longest wait (in s) for starting a software update installation
+UPDATE_INSTALL_REQUEST_TIMEOUT = 30
 # the randomized backoff (in s) before the single retry of a failed command
 COMMAND_RETRY_DELAY_MIN = 0.5
 COMMAND_RETRY_DELAY_MAX = 1.0

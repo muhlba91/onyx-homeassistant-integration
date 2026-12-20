@@ -4,7 +4,6 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 from onyx_client.data.automation import Automation
-from onyx_client.data.date_information import DateInformation
 from onyx_client.data.update_status import UpdateStatus
 from onyx_client.enum.verify_result import VerifyResult
 from onyx_client.group.group import Group
@@ -49,9 +48,6 @@ class FakeClient:
         self.close = AsyncMock()
         self.now = MagicMock(return_value=1.5)
         self.send_command = AsyncMock(return_value=True)
-        self.date_information = AsyncMock(
-            return_value=DateInformation(0, "Europe/Vienna", 0)
-        )
 
     async def stream(self):
         for event in self.events:
