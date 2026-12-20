@@ -1,27 +1,47 @@
 {
-    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": [
-        "github>muhlba91/renovate-config",
-        "github>muhlba91/renovate-config:automerge(patch)",
-        "github>muhlba91/renovate-config:automerge(minor)"
-    ],
-    "enabledManagers": [
-        "github-actions",
-        "pre-commit",
-        "poetry",
-        "mise"
-    ],
-    "packageRules": [
-        {
-            "description": "Renovate cannot regenerate the uv dependency graph mise keeps for pipx:poetry; bump these manually with `mise lock --bump`",
-            "matchManagers": ["mise"],
-            "matchDepNames": ["pipx:poetry", "uv"],
-            "enabled": false
-        },
-        {
-            "description": "Poetry's mise lock is pinned to Python 3.14 (tool option python = \"3.14\"); a Python minor upgrade is a manual change together with that option (applies to mise.toml and pyproject.toml)",
-            "matchDepNames": ["python"],
-            "allowedVersions": "<3.15.0"
-        }
-    ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>muhlba91/renovate-config",
+    "github>muhlba91/renovate-config:automerge(patch)",
+    "github>muhlba91/renovate-config:automerge(minor)"
+  ],
+  "enabledManagers": [
+    "custom.regex",
+    "github-actions",
+    "pre-commit",
+    "poetry",
+    "mise"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "keep manifest.json onyx-client pin in sync with PyPI releases",
+      "managerFilePatterns": [
+        "/^custom_components/hella_onyx/manifest\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>onyx-client)==(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "group onyx-client updates across pyproject.toml, poetry.lock and manifest.json",
+      "matchPackageNames": ["onyx-client"],
+      "groupName": "onyx-client",
+      "rangeStrategy": "update-lockfile"
+    },
+    {
+      "description": "renovate cannot regenerate the uv dependency graph mise keeps for pipx:poetry; bump these manually with `mise lock --bump`",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["pipx:poetry", "uv"],
+      "enabled": false
+    },
+    {
+      "description": "poetry's mise lock is pinned to Python 3.14 via tool option python = \"3.14\"; a Python minor upgrade is a manual change together with that option in mise.toml and pyproject.toml",
+      "matchDepNames": ["python"],
+      "allowedVersions": "<3.15.0"
+    }
+  ]
 }
