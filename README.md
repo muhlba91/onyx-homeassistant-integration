@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/github/license/muhlba91/onyx-homeassistant-integration?style=for-the-badge)](LICENSE)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/muhlba91/onyx-homeassistant-integration/release.yml?style=for-the-badge)](https://github.com/muhlba91/onyx-homeassistant-integration/actions/workflows/release.yml)
-[![Coverage](https://img.shields.io/coveralls/github/muhlba91/onyx-homeassistant-integration?style=for-the-badge)](https://github.com/muhlba91/onyx-homeassistant-integration/)
+[![Coverage](https://img.shields.io/coveralls/github/muhlba91/onyx-homeassistant-integration?style=for-the-badge)](https://coveralls.io/github/muhlba91/onyx-homeassistant-integration)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/muhlba91/onyx-homeassistant-integration/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/muhlba91/onyx-homeassistant-integration)
 [![Marketplace](https://img.shields.io/badge/Marketplace-Default-orange.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
 [![All contributors](https://img.shields.io/github/all-contributors/muhlba91/onyx-homeassistant-integration?color=ee8449&style=for-the-badge)](#contributors)
@@ -12,11 +12,12 @@
 
 This component creates an integration that provides the following entities to control [Hella's ONYX.CENTER](https://www.hella.info/) via Home Assistant:
 
-- **raffstore/shutter/screen** entities
-- **(dimmable/RGBW) light** entities
+- **cover** entities for shutters, raffstores, awnings, pergolas and screens
+- **light** entities for basic, dimmable and RGBW lights
 - **weather station** sensor entities
-- **tag** (ONYX.TAG sun / temperature) sensor entities
-- **input** (rain sensor / alarm contact) binary sensor entities
+- **tag** sensor entities for ONYX.TAG sun and temperature devices
+- **input** binary sensor entities for rain sensors and alarm contacts
+- **identify** button entities for supported devices
 - **software update** entity of the ONYX.CENTER
 - **automation** switch entities of the ONYX.CENTER
 
@@ -24,92 +25,77 @@ This component creates an integration that provides the following entities to co
 
 ## Limitations
 
-This integration is under development and based on personal needs and Hella's API design and Home Assistant's
-interpretation of values diverges in a few aspects.
+This integration is based on personal needs, and Hella's API design diverges from Home Assistant's value conventions in a few areas.
 
-Therefore, a few limitations are imposed on/by this integration:
+The following limitations apply:
 
 | Limitation | Description | Bound By |
 | --- | --- | --- |
-| Shutter Position | Home Assistant takes the position 0 as closed and 100 as open, Hella the opposite. | Home Assistant |
-| Tilt Position | Home Assistant takes the position 0 as closed and 100 as open, Hella's values range between 0-90 and 0-180. | Home Assistant / Hella |
-| Light Brightness | Home Assistant takes the dim value 0 as off and 100 as on, Hella's values range between 0-65535. | Home Assistant / Hella |
+| Shutter Position | Home Assistant takes the position 0 as closed and 100 as open; Hella uses the opposite. | Home Assistant |
+| Tilt Position | Home Assistant takes the position 0 as closed and 100 as open; Hella's values range between 0-90 and 0-180. | Home Assistant / Hella |
+| Light Brightness | Home Assistant uses 0-255 (displayed as 0-100%); Hella's values range between 0-65535. | Home Assistant / Hella |
 
 ### Realtime Updates / Streaming API
 
-The integration keeps a connection to the ONYX API's event stream open, which sends the complete state on connect and
-changes afterwards. Positions and brightness of moving devices are calculated from the reported animations.
-Every scan interval, the stream is reconnected to replace the state with a fresh one from the ONYX.CENTER. A shorter
-scan interval corrects deviations sooner but reconnects more often; 30-180 minutes are suggested.
-Connection losses are reconnected automatically. If the ONYX.CENTER sends nothing for 90 seconds, for example while
-it restarts, the device entities become unavailable until it sends events again. If the stream fails unexpectedly, the
-entities become unavailable and the integration restarts the stream every minute until it succeeds.
+The integration keeps a connection to the ONYX API event stream open, which sends the complete state on connect and changes afterwards. Positions and brightness of moving devices are calculated from the reported animations. Every scan interval, the stream is reconnected to replace the state with a fresh one from the ONYX.CENTER. A shorter scan interval corrects deviations sooner but reconnects more often; 30-180 minutes are suggested. Connection losses are reconnected automatically. If the ONYX.CENTER sends nothing for 90 seconds, for example while it restarts, the entities become unavailable until it sends events again. If the stream fails unexpectedly, the entities become unavailable and the integration restarts the stream every minute until it succeeds.
 
-This integration requires API `v6`. If your ONYX.CENTER does not support it, update its firmware.
+This integration requires API v6. If your ONYX.CENTER does not support it, update its firmware.
 
-Devices removed from the ONYX.CENTER become unavailable; remove them from Home Assistant manually. New devices are
-detected automatically; the integration reloads to add their entities.
+Devices removed from the ONYX.CENTER become unavailable and can be deleted from the Home Assistant device page. New devices are detected automatically; the integration reloads to add their entities.
 
 ---
 
 ## Installation
 
-Install the integration through the [Marketplace](https://www.home-assistant.io/integrations/marketplace/),
-which requires Home Assistant 2026.12.0 or newer:
+Install the integration through the [Marketplace](https://www.home-assistant.io/integrations/marketplace/), which requires Home Assistant 2026.12.0 or newer:
 
 - Open **Settings > Marketplace**.
 - Search for and install the `Hella ONYX.CENTER` integration.
 
 ### Releases / Versions
 
-The integration offers the following possibilities:
+The integration offers the following references:
 
-- `main`: the latest stable release
-- `v*`: releases following semantic versioning - if you need to pin the version, choose one of those
+- `main`: latest development branch (may contain unreleased commits)
+- `v*`: semantic-versioned releases; pin one of these for a fixed version
 
 ## Configuration
 
-Add it from the **Integrations** menu, set the configuration, and you're good to go.
+Add the integration from **Settings > Devices & Services**. All device options, including switching between the local and cloud API, can be changed later through the integration's **Configure** dialog.
 
 | Configuration Key | Description |
 | --- | --- |
 | API Code | The code retrieved by the ONYX app when allowing a new client to connect. |
 | Fingerprint | Your ONYX.CENTER fingerprint. |
 | Access Token | The access token. |
-| Local Address | Optional. The local IP address of your ONYX.CENTER; leave empty to use the cloud API (see Local API Access). |
-| Interpolation Frequency | Frequency (in s) to update the position or light intensity while moving. A lower value results in smoother transitions but more updates. Set to 0 to disable interpolation. (Default: 5) |
-| Additional Moving Delay | Additional time (in ms) after the end of a movement or dimming during which the device is still shown as moving. (Default: 1000) |
-| \[Shutters] Closed Tolerance | Tolerance (in %) within which a shutter counts as closed, as shutters often stop a few percent short of fully closed. (Default: 3) |
-| \[Shutters] Moving Timeout | Maximum time (in s) a shutter is shown as opening/closing after a command if the ONYX.CENTER reports no movement. (Minimum: 30, longer than the 21 s a command can take with its retry; Default: 180) |
-| \[Lights] Minimum Dim Duration | The minimum dim duration (in ms) to use when dimming a light. A range reported by the light itself overrides it. (Default: 200) |
-| \[Lights] Maximum Dim Duration | The maximum dim duration (in ms) to use when dimming a light. A range reported by the light itself overrides it. (Default: 2000) |
-| Scan Interval | Interval (in min) to reconnect the event stream and replace the state with a fresh one. (Default: 60) |
+| Local IP Address (optional) | The local IP address or hostname, optionally with a port, of your ONYX.CENTER; leave empty to use the cloud API (see [Local API Access](#local-api-access)). |
+| Interpolation Frequency | Frequency in seconds to update the position or light intensity while moving. A lower value results in smoother transitions and more updates. Set to 0 to disable interpolation. Default: 5. |
+| Additional Moving Delay | Additional time in milliseconds after the end of a movement or dimming. For shutters this extends the opening or closing state; for lights it delays the final animation-end update. Default: 1000. |
+| \[Shutters] Closed Tolerance | Tolerance in percent within which a shutter counts as closed, as shutters often stop a few percent short of fully closed. Default: 3. |
+| \[Shutters] Moving Timeout | Maximum time in seconds a shutter is shown as opening or closing after a command if the ONYX.CENTER reports no movement. Minimum: 30, above the 21 seconds a command can take with its retry. Default: 180. |
+| \[Lights] Minimum Dim Duration | The minimum dim duration in milliseconds to use when dimming a light. Clamped to the range reported by the light itself, if any. Default: 200. |
+| \[Lights] Maximum Dim Duration | The maximum dim duration in milliseconds to use when dimming a light. Clamped to the range reported by the light itself, if any. Default: 2000. |
+| Scan Interval | Interval in minutes to reconnect the event stream and replace the state with a fresh one. Set to 0 to disable periodic reconnects. Default: 60. |
 
 ### Authentication
 
-To configure the integration you can either directly specify a **fingerprint** and an **access token** or use the issued **API code** from the ONYX app directly.
+Specify either a **fingerprint** and **access token** pair or an **API code** from the ONYX app. When an API code is provided, the fingerprint and access token fields are ignored, and the integration exchanges the code for credentials through the API.
 
-The integration will then exchange this code through the API to retrieve the fingerprint and access token for your ONYX.CENTER.
+If the ONYX.CENTER rejects the stored credentials, Home Assistant automatically prompts for re-authentication.
 
 ### Local API Access
 
-> **Recommended:** use the local API for better stability and resilience.
-> The cloud API depends on the Hella cloud relay and your internet connection; when the relay cannot reach your
-> ONYX.CENTER, the event stream drops and commands (e.g. shutters in automations) can fail.
-> The local API talks to the ONYX.CENTER directly and avoids this dependency.
-> Give the ONYX.CENTER a fixed address (e.g. a DHCP reservation) so that it stays reachable.
-> Note that the local API does not verify the TLS certificate of the ONYX.CENTER, as it is self-signed; use it only
-> in a network you trust.
+Use the local API for better stability and resilience. The cloud API depends on the Hella cloud relay and your internet connection; when the relay cannot reach your ONYX.CENTER, the event stream drops and commands can fail. The local API talks to the ONYX.CENTER directly and avoids this dependency. Give the ONYX.CENTER a fixed address, such as a DHCP reservation, so that it stays reachable.
 
-To use local API access, you need to provide the local IP address of your ONYX.CENTER device.
-Additionally, follow [Authentication](#authentication) to provide the necessary credentials.
+> [!WARNING]
+> The local API does not verify the self-signed TLS certificate of the ONYX.CENTER, so traffic on the local network is not authenticated by a trusted certificate authority.
+> Use local API access only on a network you trust.
 
-If a local address is provided, the integration will always try to connect to the local API.
+To use local API access, provide the local IP address or hostname of your ONYX.CENTER device and follow [Authentication](#authentication) for credentials.
 
-If the local address is empty, the integration uses the cloud API. At startup, the integration logs at info level
-whether it uses the `local` or the `cloud` API (`using the local API: ...`); check this line if you expect local access.
-The line contains the fingerprint and the local address, not the access token.
-To see it, enable info logs of the integration, e.g. in `configuration.yaml`:
+If a local address is provided, the integration connects only to the local API.
+
+If the local address is empty, the integration uses the cloud API. At startup, the integration logs at info level whether it uses the `local` or `cloud` API (`using the local API: ...`); check this line if you expect local access. The line contains the fingerprint and the local address, not the access token. To see it, enable info logs in `configuration.yaml`:
 
 ```yaml
 logger:
@@ -119,35 +105,35 @@ logger:
 
 ## Entities
 
-Once configured, the integration creates entities for:
+Once configured, the integration creates the following entities:
 
 | Entity | Description |
 | --- | --- |
-| Cover | Manage the shutter, raffstore, awning, pergola or screen. ([API Reference](https://developers.home-assistant.io/docs/core/entity/cover/)) |
-| Light | Manage the (dimmable) light. RGBW lights also show and set the color (hue and saturation) or the white tone (color temperature, within the range the light reports, else 2700-10500 K); which of both is shown follows the ONYX.CENTER. Setting a color of a light which is off also turns it on, to the last brightness the ONYX.CENTER reports as target or else to full brightness. ([API Reference](https://developers.home-assistant.io/docs/core/entity/light/)) |
-| Binary Sensor (Input) | Whether the rain sensor or alarm contact is triggered (for a rain sensor: it is raining). The device class follows the configured role (rain sensor: moisture, fire alarm: smoke, wind or generic alarm: safety). ([API Reference](https://developers.home-assistant.io/docs/core/entity/binary-sensor/)) |
-| Button (Identify) | Winks the device to identify it (shutters move a short distance and back, lights blink, other devices light an LED). Disabled by default. ([API Reference](https://developers.home-assistant.io/docs/core/entity/button/)) |
-| Switch (Automation) | Enables or disables a safety or comfort automation of the ONYX.CENTER, such as the wind protection; disabling an automation also cancels the commands it issued. The switch is named after the automation with the suffix "Automation"; automations without a name, such as the wind protection of a weather sensor, are named after their device if its id is part of the automation's id, otherwise after their type or id. The attributes `automation_id`, `automation_type` and `emoji` identify the automation. The switches belong to the ONYX.CENTER device. Disabled by default (configuration). ([API Reference](https://developers.home-assistant.io/docs/core/entity/switch/)) |
-| Update | The software update of the ONYX.CENTER, which can be installed from Home Assistant. An update is offered while the ONYX.CENTER reports one; the ONYX.CENTER checks for updates by itself (the integration never triggers a check), and a newly found update appears with the next reconnect, at the latest after the scan interval. While an update is transferred to the ONYX.CENTER, the entity shows the progress. The entity is unavailable while the ONYX.CENTER reports no update status. ([API Reference](https://developers.home-assistant.io/docs/core/entity/update/)) |
-| Sensor (Device Type) | The device type of the ONYX device. For an unsupported device, a diagnostic sensor shows the type reported by the ONYX.CENTER. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (System State) | The calibration and collision state (`ok`, `not_calibrated`, `collision`, `collision_not_calibrated`) of the shutter or pergola, if the device reports it (diagnostic). ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Active Command) | The source type of the command the shutter or light executes (`client`, `automation` or `device`; `unattributed` if the ONYX.CENTER cannot tell the source, `none` while no command is active); the details are attributes, which are not recorded (diagnostic). ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Humidity) | The humidity of the weather sensor or the ONYX.PERGOLA control unit. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Temperature) | The temperature of the weather sensor or the ONYX.PERGOLA control unit. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Air Pressure) | The air pressure of the weather sensor. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Wind Peak) | The wind peak of the weather sensor. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Wind Speed) | The current wind speed of the weather sensor. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Sun Brightness) | The current sun brightness of a sun tag. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Sun Brightness Peak) | The sun brightness peak of the weather sensor. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
-| Sensor (Weather Sun Brightness Sink) | The sun brightness sink of the weather sensor. ([API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/)) |
+| Cover | Manages the shutter, raffstore, awning, pergola or screen. [API Reference](https://developers.home-assistant.io/docs/core/entity/cover/) |
+| Light | Manages the basic, dimmable or RGBW light. RGBW lights show and set either hue and saturation or color temperature (within the reported range, else 2700-10500 K), following the ONYX.CENTER. Setting a color or color temperature on a light that is off also turns it on to the last reported target brightness, or else full brightness. [API Reference](https://developers.home-assistant.io/docs/core/entity/light/) |
+| Binary Sensor (Input) | Reports whether a rain sensor or alarm contact is triggered. The device class follows the configured role: moisture for rain sensors, smoke for fire alarms, and safety for wind or generic alarms. [API Reference](https://developers.home-assistant.io/docs/core/entity/binary-sensor/) |
+| Button (Identify) | Winks the device to identify it: shutters move a short distance and back, lights blink, and other devices light an LED. Disabled by default (configuration); created for devices that support winking. [API Reference](https://developers.home-assistant.io/docs/core/entity/button/) |
+| Switch (Automation) | Enables or disables a safety or comfort automation of the ONYX.CENTER, such as wind protection; disabling an automation also cancels its active commands. The switch is named after the automation with the suffix "Automation". Automations without a name are named after their device when the device ID appears in the automation ID, otherwise after their type or ID. Attributes `automation_id`, `automation_type` and `emoji` identify the automation. Switches belong to the ONYX.CENTER device and are disabled by default (configuration). [API Reference](https://developers.home-assistant.io/docs/core/entity/switch/) |
+| Update | Manages software updates of the ONYX.CENTER. An update is offered while the ONYX.CENTER reports one; the ONYX.CENTER checks for updates on its own, and newly found updates appear on the next reconnect. While an update is transferred, the entity shows the progress. The entity is unavailable when no update status is reported. [API Reference](https://developers.home-assistant.io/docs/core/entity/update/) |
+| Sensor (Device Type) | Reports the device type of the ONYX device (diagnostic). For an unknown device type, a diagnostic sensor shows the raw type reported by the ONYX.CENTER. Known unsupported types such as remotes create no entities. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (System State) | Reports the calibration and collision state (`ok`, `not_calibrated`, `collision`, `collision_not_calibrated`) of a shutter or pergola as a diagnostic sensor when provided by the device. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Active Command) | Reports the source type of the command a shutter or light executes (`client`, `automation`, `device`, `unattributed` or `none`) as a diagnostic sensor; command details are unrecorded attributes. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Humidity) | Reports the humidity of the weather sensor, ONYX.PERGOLA control unit or temperature tag. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Temperature) | Reports the temperature of the weather sensor, ONYX.PERGOLA control unit or temperature tag. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Air Pressure) | Reports the air pressure of the weather sensor. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Wind Peak) | Reports the wind peak of the weather sensor. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Wind Speed) | Reports the current wind speed of the weather sensor. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Sun Brightness) | Reports the current sun brightness of the weather sensor or sun tag when provided. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Sun Brightness Peak) | Reports the sun brightness peak of the weather sensor or sun tag. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
+| Sensor (Weather Sun Brightness Sink) | Reports the sun brightness sink of the weather sensor or sun tag. [API Reference](https://developers.home-assistant.io/docs/core/entity/sensor/) |
 
-The **following ONYX devices** are **only community tested** due to the lack of a testing device:
+The following ONYX devices are **community tested only** due to the lack of a testing device:
 
 - Light (thank you [@clostermannshof](https://github.com/clostermannshof))
 - Weather Station (thank you [@mrogin-technic](https://github.com/mrogin-technic))
 - Tags (sun, temperature)
 
-The following ONYX devices are **experimental** as they are untested; please report your experience in an issue:
+The following ONYX devices are **experimental** because they are untested; report issues on GitHub:
 
 - Screens
 - RGBW lights
@@ -155,41 +141,27 @@ The following ONYX devices are **experimental** as they are untested; please rep
 - ONYX.PERGOLA control unit temperature and humidity
 - Automation switches
 
-The input binary sensors only report the state of the contact; how the ONYX.CENTER reacts to a triggered contact is configured
-on the ONYX.CENTER itself. Do not rely on them as a fire or alarm system.
+The input binary sensors only report the contact state; how the ONYX.CENTER reacts to a triggered contact is configured on the ONYX.CENTER itself. Do not rely on them as a fire or alarm system.
 
-Disabling a safety automation, such as the wind protection, leaves your shading products unprotected until it is
-enabled again. Enable the automation switches only if you need them, and keep them out of Home Assistant automations
-which could disable them unintentionally. New automations are detected automatically; the integration reloads to add
-their switches. Removed automations become unavailable; remove them from Home Assistant manually.
+Disabling a safety automation, such as wind protection, leaves your shading products unprotected until it is enabled again. Enable automation switches only when needed, and keep them out of Home Assistant automations that could disable them unintentionally. New automations are detected automatically; the integration reloads to add their switches. Removed automations become unavailable and must be removed from Home Assistant manually.
 
-The API does not document how an RGBW light switches between color and white tone; the integration assumes that
-setting a color or a color temperature switches it. If your light behaves differently, please report it in an issue.
+The API does not document how an RGBW light switches between color and white tone; the integration assumes that setting a color or color temperature switches it. Report unexpected behavior in an issue.
 
-A device command (cover, light, button, ...) which fails, for example because the ONYX API rejects it or the connection fails, is retried once after
-a short random delay of 0.5 to 1 second. Each attempt is cut after 10 seconds, so a command takes about 21 seconds at
-most. A malformed response (or an invalid URL) is not retried; it fails with an error, but logs no retry warning. Switching automations, installing an update and cancelling have no timeout and no retry. If the retry fails as well, the action fails with an error (a Home
-Assistant error, so automations and scripts can continue on error with `continue_on_error: true`). The integration
-logs one warning for the retry and one error for the final failure; the client additionally logs the HTTP status of a
-rejected request.
+A device command (cover, light, button) that fails is retried once after a random delay of 0.5 to 1 second. Each attempt times out after 10 seconds, so a command takes about 21 seconds at most. Malformed responses and invalid URLs are not retried; they fail immediately without a retry warning. Switching automations has a 15-second timeout and no retry; installing an update has a 30-second timeout and no retry. If the final attempt fails, the action raises a `HomeAssistantError` so automations and scripts can continue via `continue_on_error: true`. The integration logs one warning for the retry and one error for the final failure; the client logs the HTTP status of rejected requests.
 
-A retry after a timeout can repeat a command the ONYX.CENTER already ran. Open, close, stop and position commands
-are idempotent; other commands may repeat their effect.
+A retry after a timeout can repeat a command the ONYX.CENTER already ran. Open, close, stop and position commands are idempotent; other commands may repeat their effect.
 
-The integration takes care not to write the access token to the log: log messages (not tracebacks) and the update
-errors Home Assistant logs are redacted, and the integration does not log the token or the request headers.
+The integration avoids writing the access token to logs: log messages and update errors passed to Home Assistant are redacted, request headers are stripped, and raw HTTP errors are not chained on command exceptions.
 
-Installing an update restarts the ONYX.CENTER, which can take several minutes: the devices cannot be controlled, and
-their entities become unavailable after 90 seconds without events until it is back. The update entity stays available
-and shows the installation in progress until the ONYX.CENTER is back; if it is not back within 30 minutes, a warning is
-logged and the progress is reset. Keep the ONYX.CENTER powered during the installation; Home Assistant does not create
-a backup of it.
+Installing an update restarts the ONYX.CENTER, which can take several minutes: devices cannot be controlled, and their entities become unavailable after 90 seconds without events until the center returns. The update entity stays available and shows the installation in progress until the ONYX.CENTER returns; if it does not return within 30 minutes, a warning is logged and progress resets. Keep the ONYX.CENTER powered during installation; Home Assistant does not create a backup of it.
 
 ---
 
 ## Development
 
-Tool versions (Python, uv, Poetry) are managed with [mise](https://mise.jdx.dev): run `mise trust` and `mise install` once. The project uses [poetry](https://python-poetry.org/); to install all dependencies and the build environment, run:
+Tool versions (Python, uv, Poetry, actionlint, gitleaks, rumdl) are managed with [mise](https://mise.jdx.dev): run `mise trust` and `mise install` once, then use `poetry run pytest`, `poetry run ruff check .`, `poetry run ruff format --check .`, `poetry check`, `rumdl check .`, `actionlint` and `gitleaks git --redact`.
+
+Install Python dependencies with [Poetry](https://python-poetry.org/):
 
 ```bash
 poetry install
@@ -197,53 +169,53 @@ poetry install
 
 ### Testing
 
-1) Install all dependencies as shown above.
-2) Run `pytest` by:
+1. Install dependencies as shown above.
 
-```bash
-poetry run pytest
-# or
-pytest
-```
+2. Run tests with `pytest`:
 
-Run mutation testing with `mutmut` by:
+   ```bash
+   poetry run pytest
+   ```
+
+Run mutation testing with `mutmut`:
 
 ```bash
 poetry run mutmut run
-# check results
 poetry run mutmut results
 ```
 
 ### Linting and Code Style
 
-The project uses [ruff](https://github.com/astral-sh/ruff) for automated code linting and fixing, also using [pre-commit](https://pre-commit.com/).
+The project uses [ruff](https://github.com/astral-sh/ruff), `rumdl`, `actionlint`, `gitleaks` and [pre-commit](https://pre-commit.com/).
 
-1) Install all dependencies as shown above.
-2) (Optional) Install pre-commit hooks:
+1. Install dependencies as shown above.
 
-```bash
-poetry run pre-commit install
-```
+2. Install pre-commit hooks (installs both `pre-commit` and `commit-msg` hooks by default):
 
-<!-- numbering restarts after the code block -->
-<!-- markdownlint-disable-next-line MD029 -->
-3) Run ruff:
+   ```bash
+   poetry run pre-commit install
+   ```
 
-```bash
-poetry run ruff check .
-# poetry run ruff format .
-```
+3. Run checks locally:
+
+   ```bash
+   poetry check
+   poetry run ruff check .
+   poetry run ruff format --check .
+   rumdl check .
+   actionlint
+   gitleaks git --redact
+   ```
 
 ### Commit Message
 
-This project follows [Conventional Commits](https://www.conventionalcommits.org/), and your commit message must also
-adhere to the additional rules outlined in `.conform.yaml`.
+This project follows [Conventional Commits](https://www.conventionalcommits.org/), and commit messages must adhere to `.conform.yaml`.
 
 ---
 
 ## Brand Assets
 
-[Brand assets](custom_components/hella_onyx/brand/) copyright by [HELLA Sonnen- und Wetterschutztechnik GmbH](https://www.hella.info).
+[`custom_components/hella_onyx/brand/`](custom_components/hella_onyx/brand/) copyright by [HELLA Sonnen- und Wetterschutztechnik GmbH](https://www.hella.info).
 
 ## Contributors
 
@@ -270,12 +242,15 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
 
 <!-- ALL-CONTRIBUTORS-LIST:END -->
 
-This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. Contributions of any kind welcome!
-To add a contributor, run `npx all-contributors-cli add <username> <contribution-types>` (requires a local Node installation).
+This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. To add a contributor (requires a local Node installation), run:
+
+```bash
+npx all-contributors-cli add <username> <contribution-types>
+```
 
 ## Supporting
 
-If you enjoy the application and want to support my efforts, please feel free to buy me a coffee. :)
+If you enjoy the integration and want to support maintenance, feel free to buy a coffee.
 
 <!-- sized badge: markdown image syntax cannot set width and height -->
 <!-- markdownlint-disable-next-line MD033 -->
