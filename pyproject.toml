@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "onyx-homeassistant-integration"
-version = "14.1.0"
+version = "15.0.0"
 description = "Home Assistant Integration for Hella's ONYX.CENTER API."
 license = "MIT"
 authors = [
