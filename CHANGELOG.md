@@ -1,6 +1,15 @@
 # Changelog
 
 
+## [15.0.1](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v15.0.0...v15.0.1) (2027-01-02)
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency rumdl to v0.5.0 ([27c71bc](https://github.com/muhlba91/onyx-homeassistant-integration/commit/27c71bc910819e9fee60051728fe9b5b4ebc61b0))
+* **deps:** update jdx/mise-action action to v5.9.0 ([dc839e6](https://github.com/muhlba91/onyx-homeassistant-integration/commit/dc839e69de66019dcc72a3f47afc07aff6fd0dbe))
+* **deps:** update jdx/mise-action action to v5.9.1 ([f17edcc](https://github.com/muhlba91/onyx-homeassistant-integration/commit/f17edcc92fab31a71d5e09d3d770d674ecf67405))
+
 ## [15.0.0](https://github.com/muhlba91/onyx-homeassistant-integration/compare/v14.1.0...v15.0.0) (2026-12-30)
 
 
